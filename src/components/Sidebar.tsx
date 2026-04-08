@@ -1,0 +1,110 @@
+import React, { useState } from 'react';
+import { LayoutDashboard, ShoppingCart, Receipt, Users, Package, PieChart, LogOut, ChevronRight, ChevronLeft } from 'lucide-react';
+import { cn } from '../lib/utils';
+
+export type Screen = 'dashboard' | 'orders' | 'payments' | 'clients' | 'items' | 'reports' | 'shop_emerald';
+
+interface SidebarProps {
+  currentScreen: Screen;
+  setCurrentScreen: (screen: Screen) => void;
+}
+
+export function Sidebar({ currentScreen, setCurrentScreen }: SidebarProps) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const navItems: { id: Screen; label: string; icon: React.ElementType }[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'orders', label: 'Orders', icon: ShoppingCart },
+    { id: 'payments', label: 'Payments', icon: Receipt },
+    { id: 'clients', label: 'Clients', icon: Users },
+    { id: 'items', label: 'Items', icon: Package },
+    { id: 'reports', label: 'Reports', icon: PieChart },
+    { id: 'shop_emerald', label: 'Shop Emerald Plaza', icon: ShoppingCart },
+  ];
+
+  return (
+    <aside 
+      className={cn(
+        "bg-white border-r border-gray-100 flex flex-col transition-all duration-300 z-20 relative shadow-[4px_0_24px_rgba(0,0,0,0.02)] shrink-0",
+        isExpanded ? "w-64" : "w-20"
+      )}
+    >
+      <div className="h-20 flex items-center justify-between px-6 border-b border-gray-100 shrink-0">
+        {isExpanded && (
+          <div className="flex items-center gap-3 text-brand-orange font-bold text-xl tracking-tight">
+            <div className="w-8 h-8 bg-brand-orange rounded-lg flex items-center justify-center text-white">
+              A
+            </div>
+            ADW
+          </div>
+        )}
+        {!isExpanded && (
+          <div className="w-8 h-8 bg-brand-orange rounded-lg flex items-center justify-center text-white font-bold mx-auto">
+            A
+          </div>
+        )}
+        <button 
+          onClick={() => setIsExpanded(!isExpanded)}
+          className={cn(
+            "p-1.5 text-gray-400 hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors absolute -right-3 top-7 bg-white border border-gray-100 shadow-sm",
+            !isExpanded && "hidden"
+          )}
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        {!isExpanded && (
+          <button 
+            onClick={() => setIsExpanded(true)}
+            className="absolute -right-3 top-7 p-1.5 text-gray-400 hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors bg-white border border-gray-100 shadow-sm"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      <div className="flex-1 py-6 flex flex-col gap-2 px-4 overflow-y-auto">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = currentScreen === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setCurrentScreen(item.id)}
+              className={cn(
+                "flex items-center gap-3 px-3 py-3 rounded-xl transition-all group relative",
+                isActive 
+                  ? "bg-brand-orange-light text-brand-orange" 
+                  : "text-slate-500 hover:bg-gray-50 hover:text-brand-orange"
+              )}
+              title={!isExpanded ? item.label : undefined}
+            >
+              <Icon className={cn("w-5 h-5 shrink-0 transition-colors", isActive ? "text-brand-orange" : "text-brand-orange/70 group-hover:text-brand-orange")} />
+              {isExpanded && (
+                <span className={cn("font-medium text-sm", isActive ? "text-brand-orange" : "text-slate-600 group-hover:text-brand-orange")}>
+                  {item.label}
+                </span>
+              )}
+              {!isExpanded && (
+                <div className="absolute left-full ml-4 px-2 py-1 bg-slate-800 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
+                  {item.label}
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="p-4 border-t border-gray-100">
+        <button className="flex items-center gap-3 px-3 py-3 w-full rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-600 transition-colors group relative">
+          <LogOut className="w-5 h-5 shrink-0 text-slate-400 group-hover:text-red-500" />
+          {isExpanded && <span className="font-medium text-sm">Logout</span>}
+          {!isExpanded && (
+            <div className="absolute left-full ml-4 px-2 py-1 bg-slate-800 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
+              Logout
+            </div>
+          )}
+        </button>
+      </div>
+    </aside>
+  );
+}

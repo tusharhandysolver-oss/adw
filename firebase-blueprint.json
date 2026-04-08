@@ -1,0 +1,77 @@
+{
+  "entities": {
+    "Client": {
+      "title": "Client",
+      "description": "A client entity representing the mii_clients table.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" },
+        "created_by": { "type": "string" },
+        "updated_by": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "full_name": { "type": "string", "description": "Alias: Contact Person" },
+        "organisation": { "type": "string" }
+      },
+      "required": ["full_name", "phone"]
+    },
+    "OrderStatus": {
+      "title": "Order Status",
+      "description": "A status for an order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "color": { "type": "string" }
+      },
+      "required": ["name", "color"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "An order entity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "order_date": { "type": "string", "format": "date-time" },
+        "client_id": { "type": "string", "description": "Reference to Client" },
+        "amount": { "type": "number" },
+        "advance": { "type": "number" },
+        "balance": { "type": "number" },
+        "due_date": { "type": "string", "format": "date-time" },
+        "design_value": { "type": "number", "description": "Float data type" },
+        "status_id": { "type": "string", "description": "Reference to OrderStatus" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": { "type": "string" },
+              "narration": { "type": "string" },
+              "rate": { "type": "number" },
+              "quantity": { "type": "number" },
+              "unit": { "type": "string" },
+              "amount": { "type": "number" }
+            }
+          }
+        }
+      },
+      "required": ["order_date", "client_id", "amount", "status_id"]
+    }
+  },
+  "firestore": {
+    "/clients/{clientId}": {
+      "schema": "Client",
+      "description": "Collection of clients"
+    },
+    "/order_statuses/{statusId}": {
+      "schema": "OrderStatus",
+      "description": "Collection of order statuses"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Collection of orders"
+    }
+  }
+}
