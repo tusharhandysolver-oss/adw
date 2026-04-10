@@ -14,6 +14,23 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const formatAuthError = (err: any) => {
+    if (!err) return 'Authentication failed';
+    if (err.code === 'auth/unauthorized-domain') {
+      return 'Unauthorized domain. Add this app domain to Firebase Authentication authorized domains.';
+    }
+    if (err.code === 'auth/user-not-found') {
+      return 'User not found. Please sign up first.';
+    }
+    if (err.code === 'auth/wrong-password') {
+      return 'Incorrect password. Please try again.';
+    }
+    if (err.code === 'auth/invalid-email') {
+      return 'Invalid email address.';
+    }
+    return err.message || 'Authentication failed';
+  };
+
   const handleGoogleSignIn = async () => {
     setError('');
     setLoading(true);
@@ -22,7 +39,7 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
       await signInWithPopup(auth, provider);
       onLoginSuccess();
     } catch (err: any) {
-      setError(err.message || 'Google sign-in failed');
+      setError(formatAuthError(err));
     } finally {
       setLoading(false);
     }
@@ -41,7 +58,7 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
       }
       onLoginSuccess();
     } catch (err: any) {
-      setError(err.message || 'Authentication failed');
+      setError(formatAuthError(err));
     } finally {
       setLoading(false);
     }
