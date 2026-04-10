@@ -67,6 +67,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     rate: 0,
     unit: 0
   });
+  const [clientFilter, setClientFilter] = useState('');
+  const [serviceFilter, setServiceFilter] = useState('');
 
   // Payment CRUD state
   const [isAddingPayment, setIsAddingPayment] = useState(false);
@@ -92,9 +94,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   useEffect(() => {
     const fetchData = async () => {
       const [c, s, sv, u, us] = await Promise.all([
-        api.getClients(), 
+        api.getClients('', 1, true), 
         api.getStatuses(),
-        api.getServices(),
+        api.getServices('', 1, true),
         api.getUnits(),
         api.getUsers()
       ]);
@@ -393,22 +395,32 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const getComputedServiceValues = (os: typeof newOS) => {
     const selectedService = services.find(s => s.id === os.services_id);
-    let rate = os.rate;
-    let amount = os.amount;
-    const qty = Number(os.quantity) || 0;
+    const qty = Number(os.quantity || 0);
+    const hasRate = os.rate !== undefined && os.rate !== null && os.rate !== '';
+    const hasAmount = os.amount !== undefined && os.amount !== null && os.amount !== '';
+    let rate = hasRate ? Number(os.rate) : undefined;
+    let amount = hasAmount ? Number(os.amount) : undefined;
 
     if (os.pricing_type === 1) {
-      if (!rate && selectedService?.rate) rate = selectedService.rate;
-      if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
+      if ((rate === undefined || rate === null) && selectedService?.rate !== undefined) {
+        rate = Number(selectedService.rate);
+      }
+      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
+        amount = Math.round(rate * qty * 100) / 100;
+      }
     } else {
-      if (!rate && amount && qty) rate = Math.round((amount / qty) * 100) / 100;
-      if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
+      if ((rate === undefined || rate === null) && amount !== undefined && qty !== 0) {
+        rate = Math.round(amount / qty * 100) / 100;
+      }
+      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
+        amount = Math.round(rate * qty * 100) / 100;
+      }
     }
 
     return {
       ...os,
-      rate: Math.max(0, rate || 0),
-      amount: Math.max(0, amount || 0)
+      rate: Math.max(0, Number(rate ?? 0)),
+      amount: Math.max(0, Number(amount ?? 0))
     };
   };
 
@@ -417,20 +429,30 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     if (!newOS.services_id) return;
     
     const selectedService = services.find(s => s.id === newOS.services_id);
-    let rate = newOS.rate;
-    let amount = newOS.amount;
-    const qty = newOS.quantity;
+    const qty = Number(newOS.quantity || 0);
+    const hasRate = newOS.rate !== undefined && newOS.rate !== null && newOS.rate !== '';
+    const hasAmount = newOS.amount !== undefined && newOS.amount !== null && newOS.amount !== '';
+    let rate = hasRate ? Number(newOS.rate) : undefined;
+    let amount = hasAmount ? Number(newOS.amount) : undefined;
 
     if (newOS.pricing_type === 1) { // Flat
-      if (!rate && selectedService?.rate) rate = selectedService.rate;
-      if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
+      if ((rate === undefined || rate === null) && selectedService?.rate !== undefined) {
+        rate = Number(selectedService.rate);
+      }
+      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
+        amount = Math.round(rate * qty * 100) / 100;
+      }
     } else { // Service Based
-      if (!rate && amount && qty) rate = Math.round((amount / qty) * 100) / 100;
-      if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
+      if ((rate === undefined || rate === null) && amount !== undefined && qty !== 0) {
+        rate = Math.round(amount / qty * 100) / 100;
+      }
+      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
+        amount = Math.round(rate * qty * 100) / 100;
+      }
     }
 
     if (rate !== newOS.rate || amount !== newOS.amount) {
-      setNewOS(prev => ({ ...prev, rate, amount }));
+      setNewOS(prev => ({ ...prev, rate: Number(rate ?? 0), amount: Number(amount ?? 0) }));
     }
   }, [newOS.services_id, newOS.pricing_type, newOS.quantity, newOS.rate, newOS.amount, services]);
 
@@ -468,16 +490,33 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                 <div className="space-y-3">
                   <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Client</label>
                   <div className="flex items-center gap-2">
-                    <select
-                      className="flex-1 text-sm border border-gray-200 rounded-lg p-3 bg-white"
-                      value={orderForm.client_id}
-                      onChange={(e) => setOrderForm({ ...orderForm, client_id: Number(e.target.value) })}
-                    >
-                      <option value={0}>Select client</option>
-                      {clients.map(c => (
-                        <option key={c.id} value={c.id}>{c.full_name} ({c.organisation || 'No Org'})</option>
-                      ))}
-                    </select>
+                    <div className="space-y-2 w-full">
+                      <input
+                        type="search"
+                        placeholder="Search clients..."
+                        className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
+                        value={clientFilter}
+                        onChange={(e) => setClientFilter(e.target.value)}
+                      />
+                      <select
+                        className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
+                        value={orderForm.client_id}
+                        onChange={(e) => setOrderForm({ ...orderForm, client_id: Number(e.target.value) })}
+                      >
+                        <option value={0}>Select client</option>
+                        {clients
+                          .filter(c => {
+                            const query = clientFilter.toLowerCase();
+                            if (!query) return true;
+                            return [c.full_name, c.organisation, c.email, c.phone]
+                              .filter(Boolean)
+                              .some(field => field.toLowerCase().includes(query));
+                          })
+                          .map(c => (
+                            <option key={c.id} value={c.id}>{c.full_name} ({c.organisation || 'No Org'})</option>
+                          ))}
+                      </select>
+                    </div>
                     <button 
                       onClick={() => setIsQuickAddClient(!isQuickAddClient)}
                       className="p-3 text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors"
@@ -595,21 +634,35 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                       <tr className="bg-orange-50/50">
                         <td className="px-2 sm:px-4 py-4 w-1/2">
                           <div className="space-y-3">
-                            <div className="flex items-center gap-2">
-                              <select 
-                                ref={serviceSelectRef}
-                                className="flex-1 text-xs border border-gray-200 rounded-lg p-2 focus:border-brand-orange bg-white"
-                                value={newOS.services_id}
-                                onChange={(e) => {
-                                  const sid = Number(e.target.value);
-                                  const s = services.find(sv => sv.id === sid);
-                                  setNewOS({ ...newOS, services_id: sid, quantity_unit: s?.unit || 0, rate: s?.rate || 0 });
-                                }}
-                              >
-                                <option value={0}>Select Service...</option>
-                                {services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                              </select>
-                              <button
+                            <div className="flex flex-col gap-2 w-full">
+                              <input
+                                type="search"
+                                placeholder="Search services..."
+                                className="w-full text-xs border border-gray-200 rounded-lg p-2 bg-white"
+                                value={serviceFilter}
+                                onChange={(e) => setServiceFilter(e.target.value)}
+                              />
+                              <div className="flex items-center gap-2">
+                                <select 
+                                  ref={serviceSelectRef}
+                                  className="flex-1 text-xs border border-gray-200 rounded-lg p-2 focus:border-brand-orange bg-white"
+                                  value={newOS.services_id}
+                                  onChange={(e) => {
+                                    const sid = Number(e.target.value);
+                                    const s = services.find(sv => sv.id === sid);
+                                    setNewOS({ ...newOS, services_id: sid, quantity_unit: s?.unit || 0, rate: s?.rate || 0 });
+                                  }}
+                                >
+                                  <option value={0}>Select Service...</option>
+                                  {services
+                                    .filter(s => {
+                                      const query = serviceFilter.toLowerCase();
+                                      if (!query) return true;
+                                      return s.name.toLowerCase().includes(query);
+                                    })
+                                    .map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                </select>
+                                <button
                                 type="button"
                                 onClick={() => setIsQuickAddServiceOpen(prev => !prev)}
                                 className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-brand-orange hover:bg-brand-orange/10 transition-colors"
@@ -654,8 +707,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                       rate: quickService.rate || 0,
                                       unit: quickService.unit
                                     });
-                                    const added = await api.getServices();
-                                    setServices(added);
+                                    const added = await api.getServices('', 1, true);
+                                    setServices(added.data || added);
                                     setNewOS(prev => ({
                                       ...prev,
                                       services_id: res.id,
@@ -696,6 +749,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                               </select>
                             </div>
                           </div>
+                        </div>
                         </td>
                         <td className="px-2 sm:px-4 py-4 text-center w-1/6">
                           <input 

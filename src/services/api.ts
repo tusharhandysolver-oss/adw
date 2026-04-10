@@ -4,8 +4,13 @@ const API_BASE = '/api';
 
 export const api = {
   // Clients
-  async getClients(page = 1): Promise<any> {
-    const res = await fetch(`${API_BASE}/clients?page=${page}`);
+  async getClients(search = '', page = 1, all = false): Promise<any> {
+    const query = new URLSearchParams();
+    if (search) query.set('search', search);
+    if (all) query.set('all', 'true');
+    if (!all) query.set('page', String(page));
+
+    const res = await fetch(`${API_BASE}/clients?${query.toString()}`);
     const data = await res.json();
     return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1 };
   },
@@ -31,8 +36,13 @@ export const api = {
   },
 
   // Services (Items)
-  async getServices(page = 1): Promise<any> {
-    const res = await fetch(`${API_BASE}/services?page=${page}`);
+  async getServices(search = '', page = 1, all = false): Promise<any> {
+    const query = new URLSearchParams();
+    if (search) query.set('search', search);
+    if (all) query.set('all', 'true');
+    if (!all) query.set('page', String(page));
+
+    const res = await fetch(`${API_BASE}/services?${query.toString()}`);
     const data = await res.json();
     return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1 };
   },

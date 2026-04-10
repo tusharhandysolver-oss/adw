@@ -229,27 +229,87 @@ async function startServer() {
     }
   };
 
+  const normalizeOrderServiceEntry = async (
+    connection: any,
+    serviceId: number,
+    quantityUnit: number | null,
+    pricingType: number,
+    quantity: number,
+    rate: number,
+    amount: number
+  ) => {
+    const [serviceMaster]: any = await connection.query(
+      'SELECT rate, unit FROM mii_services WHERE id = ?',
+      [serviceId]
+    );
+    const master = serviceMaster[0] || { rate: 0, unit: null };
+
+    let finalRate = Number(rate || 0);
+    let finalAmount = Number(amount || 0);
+    const qty = Number(quantity || 0);
+
+    if (quantityUnit && master && !master.unit) {
+      await connection.query('UPDATE mii_services SET unit = ? WHERE id = ?', [quantityUnit, serviceId]);
+    }
+
+    if (pricingType === 1) {
+      if (!finalRate && master.rate) {
+        finalRate = Number(master.rate);
+      }
+      if (!finalAmount && finalRate && qty) {
+        finalAmount = Math.round(finalRate * qty * 100) / 100;
+      }
+    } else if (pricingType === 2) {
+      if (!finalRate && finalAmount && qty) {
+        finalRate = Math.round((finalAmount / qty) * 100) / 100;
+      }
+      if (!finalAmount && finalRate && qty) {
+        finalAmount = Math.round(finalRate * qty * 100) / 100;
+      }
+    }
+
+    if (finalRate && master && !master.rate) {
+      await connection.query('UPDATE mii_services SET rate = ? WHERE id = ?', [finalRate, serviceId]);
+    }
+
+    return {
+      finalRate: Math.max(0, finalRate),
+      finalAmount: Math.max(0, finalAmount)
+    };
+  };
+
   // Clients endpoints
   app.get('/api/clients', async (req, res) => {
     try {
+      const search = (req.query.search as string || '').trim();
+      const isAll = req.query.all === 'true';
       const page = parseInt(req.query.page as string) || 1;
       const limit = 15;
       const offset = (page - 1) * limit;
-      
       const connection = await pool.getConnection();
-      const [clients]: any = await connection.query(
-        'SELECT * FROM mii_clients ORDER BY full_name LIMIT ? OFFSET ?',
-        [limit, offset]
-      );
-      const [countResult]: any = await connection.query('SELECT COUNT(*) as total FROM mii_clients');
+
+      let whereClause = '';
+      const params: any[] = [];
+      if (search) {
+        whereClause = 'WHERE full_name LIKE ? OR organisation LIKE ? OR email LIKE ? OR phone LIKE ?';
+        const like = `%${search}%`;
+        params.push(like, like, like, like);
+      }
+
+      const [countResult]: any = await connection.query(`SELECT COUNT(*) as total FROM mii_clients ${whereClause}`, params);
+      const total = countResult[0].total || 0;
+      const query = `SELECT * FROM mii_clients ${whereClause} ORDER BY full_name${isAll ? '' : ' LIMIT ? OFFSET ?'}`;
+      if (!isAll) params.push(limit, offset);
+
+      const [clients]: any = await connection.query(query, params);
       connection.release();
-      
+
       res.json({
         data: clients,
-        total: countResult[0].total,
+        total,
         page,
         limit,
-        pages: Math.ceil(countResult[0].total / limit)
+        pages: Math.ceil(total / limit)
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -298,24 +358,35 @@ async function startServer() {
   // Services endpoints
   app.get('/api/services', async (req, res) => {
     try {
+      const search = (req.query.search as string || '').trim();
+      const isAll = req.query.all === 'true';
       const page = parseInt(req.query.page as string) || 1;
       const limit = 15;
       const offset = (page - 1) * limit;
       
       const connection = await pool.getConnection();
-      const [services]: any = await connection.query(
-        'SELECT * FROM mii_services ORDER BY name LIMIT ? OFFSET ?',
-        [limit, offset]
-      );
-      const [countResult]: any = await connection.query('SELECT COUNT(*) as total FROM mii_services');
+
+      let whereClause = '';
+      const params: any[] = [];
+      if (search) {
+        whereClause = 'WHERE name LIKE ?';
+        params.push(`%${search}%`);
+      }
+
+      const [countResult]: any = await connection.query(`SELECT COUNT(*) as total FROM mii_services ${whereClause}`, params);
+      const total = countResult[0].total || 0;
+      const query = `SELECT * FROM mii_services ${whereClause} ORDER BY name${isAll ? '' : ' LIMIT ? OFFSET ?'}`;
+      if (!isAll) params.push(limit, offset);
+
+      const [services]: any = await connection.query(query, params);
       connection.release();
       
       res.json({
         data: services,
-        total: countResult[0].total,
+        total,
         page,
         limit,
-        pages: Math.ceil(countResult[0].total / limit)
+        pages: Math.ceil(total / limit)
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -389,56 +460,67 @@ async function startServer() {
     try {
       const { orderId } = req.params;
       const { services_id, quantity, rate, quantity_unit, description, amount, pricing_type } = req.body;
-      
-      let finalRate = parseFloat(rate || 0);
-      let finalAmount = parseFloat(amount || 0);
-      const qty = parseFloat(quantity || 0);
 
       const connection = await pool.getConnection();
-      const [serviceMaster]: any = await connection.query(
-        'SELECT rate, unit FROM mii_services WHERE id = ?',
-        [services_id]
+      const { finalRate, finalAmount } = await normalizeOrderServiceEntry(
+        connection,
+        Number(services_id),
+        quantity_unit ? Number(quantity_unit) : null,
+        Number(pricing_type),
+        Number(quantity),
+        Number(rate),
+        Number(amount)
       );
-
-      // Unit Sync
-      if (quantity_unit && serviceMaster[0] && !serviceMaster[0].unit) {
-        await connection.query('UPDATE mii_services SET unit = ? WHERE id = ?', [quantity_unit, services_id]);
-      }
-
-      // Rate Sync
-      if (finalRate > 0 && serviceMaster[0] && !serviceMaster[0].rate) {
-        await connection.query('UPDATE mii_services SET rate = ? WHERE id = ?', [finalRate, services_id]);
-      }
-
-      if (parseInt(pricing_type) === 1) { // Flat Amount
-        if (!finalRate && serviceMaster[0]?.rate) {
-          finalRate = serviceMaster[0].rate;
-        }
-        if (!finalAmount && finalRate && qty) {
-          finalAmount = Math.round(finalRate * qty * 100) / 100;
-        }
-      } else if (parseInt(pricing_type) === 2) { // Service Based
-        if (!finalRate && finalAmount && qty) {
-          finalRate = Math.round((finalAmount / qty) * 100) / 100;
-        }
-        if (!finalAmount && finalRate && qty) {
-          finalAmount = Math.round(finalRate * qty * 100) / 100;
-        }
-      }
-
-      finalRate = Math.max(0, finalRate);
-      finalAmount = Math.max(0, finalAmount);
 
       const [result]: any = await connection.query(`
         INSERT INTO mii_orders_services (orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `, [orderId, services_id, qty, finalRate, quantity_unit, description, finalAmount, pricing_type]);
+      `, [orderId, services_id, Number(quantity), finalRate, quantity_unit, description, finalAmount, pricing_type]);
       
       connection.release();
       
       await recalculateOrderTotals(Number(orderId));
 
       res.json({ id: result.insertId, rate: finalRate, amount: finalAmount });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.patch('/api/orders/services/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { services_id, quantity, rate, quantity_unit, description, amount, pricing_type } = req.body;
+      const connection = await pool.getConnection();
+      const [existing]: any = await connection.query('SELECT orders_id FROM mii_orders_services WHERE id = ?', [id]);
+
+      if (!existing[0]) {
+        connection.release();
+        return res.status(404).json({ error: 'Order service not found' });
+      }
+
+      const orderId = existing[0].orders_id;
+      const { finalRate, finalAmount } = await normalizeOrderServiceEntry(
+        connection,
+        Number(services_id),
+        quantity_unit ? Number(quantity_unit) : null,
+        Number(pricing_type),
+        Number(quantity),
+        Number(rate),
+        Number(amount)
+      );
+
+      const updates: any[] = [services_id, Number(quantity), finalRate, quantity_unit, description, finalAmount, pricing_type, id];
+      await connection.query(`
+        UPDATE mii_orders_services
+        SET services_id = ?, quantity = ?, rate = ?, quantity_unit = ?, description = ?, amount = ?, pricing_type = ?
+        WHERE id = ?
+      `, updates);
+
+      connection.release();
+      await recalculateOrderTotals(Number(orderId));
+
+      res.json({ success: true, rate: finalRate, amount: finalAmount });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
