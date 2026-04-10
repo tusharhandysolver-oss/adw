@@ -103,7 +103,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       setClients(c.data || c);
       setStatuses(s);
       setServices(sv.data || sv);
-      setUnits(u.data || u);
+      setUnits(u);
       setUsers(us);
     };
     fetchData();
@@ -304,7 +304,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
         };
 
         const res = await api.addOrder(createPayload);
-        setSavedOrder(res);
+        setSavedOrder({
+          ...createPayload,
+          id: res.id,
+          items: []
+        } as Order);
         orderId = res.id;
         onUpdate('Order created successfully.');
       } else if (order) {
@@ -396,8 +400,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const getComputedServiceValues = (os: typeof newOS) => {
     const selectedService = services.find(s => s.id === os.services_id);
     const qty = Number(os.quantity || 0);
-    const hasRate = os.rate !== undefined && os.rate !== null && os.rate !== '';
-    const hasAmount = os.amount !== undefined && os.amount !== null && os.amount !== '';
+    const hasRate = os.rate !== undefined && os.rate !== null;
+    const hasAmount = os.amount !== undefined && os.amount !== null;
     let rate = hasRate ? Number(os.rate) : undefined;
     let amount = hasAmount ? Number(os.amount) : undefined;
 
@@ -430,8 +434,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     
     const selectedService = services.find(s => s.id === newOS.services_id);
     const qty = Number(newOS.quantity || 0);
-    const hasRate = newOS.rate !== undefined && newOS.rate !== null && newOS.rate !== '';
-    const hasAmount = newOS.amount !== undefined && newOS.amount !== null && newOS.amount !== '';
+    const hasRate = newOS.rate !== undefined && newOS.rate !== null;
+    const hasAmount = newOS.amount !== undefined && newOS.amount !== null;
     let rate = hasRate ? Number(newOS.rate) : undefined;
     let amount = hasAmount ? Number(newOS.amount) : undefined;
 

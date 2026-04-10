@@ -19,7 +19,7 @@ export function TeamScreen() {
       setError(null);
     } catch (err) {
       console.error("Error fetching users:", err);
-      setError("Could not connect to MySQL database. Please check your configuration.");
+      setError("Could not connect to Supabase. Please check your configuration.");
     } finally {
       setLoading(false);
     }
@@ -42,7 +42,7 @@ export function TeamScreen() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-black text-gray-900 tracking-tight">Team Directory</h2>
-          <p className="text-gray-500 text-sm mt-1">Manage access and view user activity from MySQL database.</p>
+          <p className="text-gray-500 text-sm mt-1">Manage access and view user activity from Supabase.</p>
         </div>
         <button 
           onClick={fetchUsers}
@@ -95,7 +95,7 @@ export function TeamScreen() {
                   <UserIcon className="w-3.5 h-3.5" /> User ID
                 </span>
                 <span className="font-mono text-[10px] text-gray-500 bg-gray-50 px-1.5 py-0.5 rounded">
-                  {user.id.substring(0, 8)}...
+                  {String(user.id).substring(0, 8)}...
                 </span>
               </div>
             </div>

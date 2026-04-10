@@ -45,22 +45,29 @@ export interface OrderItem {
 
 export interface Payment {
   id: number;
-  created_at: string;
+  created_at?: string;
   updated_at?: string;
   created_by?: number;
   updated_by?: number;
   order: number;
+  client_id?: number;
   amount: number;
   date: string;
   received_by: number;
   description?: string;
   received_by_name?: string;
+  order_details?: Order; // Renamed to avoid collision with 'order' field
+  client?: Client;
 }
 
 export interface User {
-  id: number;
+  id: number | string;
   username: string;
   full_name: string;
+  photo_url?: string;
+  name?: string;
+  email?: string;
+  last_login?: string;
 }
 
 export interface OrderService {
@@ -116,17 +123,4 @@ export interface Order {
   email?: string;
   client_name?: string;
   client_organisation?: string;
-}
-
-export interface Payment {
-  id: number;
-  order: number; // Matches SQL column name
-  client_id: number;
-  amount: number;
-  date: string;
-  received_by: number;
-  description?: string;
-  // UI convenience
-  order_details?: Order; // Renamed to avoid collision with 'order' field
-  client?: Client;
 }

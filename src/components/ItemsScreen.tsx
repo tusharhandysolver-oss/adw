@@ -30,9 +30,9 @@ export function ItemsScreen() {
   const fetchData = async (page = 1) => {
     try {
       setIsLoading(true);
-      const [s, u] = await Promise.all([api.getServices(page), api.getUnits()]);
+      const [s, u] = await Promise.all([api.getServices('', page), api.getUnits()]);
       const services = s.data || s;
-      const unitsData = u.data || u;
+      const unitsData = u;
       setItems(services);
       setUnits(unitsData);
       setCurrentPage(s.page || page);

@@ -40,7 +40,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
       const u = await api.getUsers();
       setUsers(u);
       if (u.length > 0 && quickPayment.received_by === 0) {
-        setQuickPayment(prev => ({ ...prev, received_by: u[0].id }));
+        setQuickPayment(prev => ({ ...prev, received_by: Number(u[0].id) }));
       }
     };
     fetchUsers();

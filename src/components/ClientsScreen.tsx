@@ -16,10 +16,10 @@ export function ClientsScreen() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const fetchData = async (page: number) => {
+  const fetchData = async (page = 1) => {
     try {
       setLoading(true);
-      const response = await api.getClients(page);
+      const response = await api.getClients('', page);
       setClients(response.data || response);
       setTotalPages(response.pages || 1);
       setTotalRecords(response.total || 0);
@@ -124,7 +124,7 @@ export function ClientsScreen() {
       <QuickAddClientModal 
         isOpen={isModalOpen} 
         onClose={() => setIsModalOpen(false)} 
-        onSuccess={() => fetchData()} 
+        onSuccess={() => fetchData(1)} 
       />
     </div>
   );

@@ -73,7 +73,7 @@ export default function App() {
       ]);
       setOrders(o.data || o);
       setClients(c.data || c);
-      setStatuses(s.data || s);
+      setStatuses(s);
       setPayments(p.data || p);
       setOverdueOrders(overdue.data || overdue);
       setOrderPage(o.page || 1);
@@ -353,11 +353,11 @@ export default function App() {
           />
         );
       case 'clients':
-        return <ClientsScreen onRefresh={fetchData} />;
+        return <ClientsScreen />;
       case 'all_orders':
         return <AllOrdersScreen onDownload={handleDownloadPDF} />;
       case 'reports':
-        return <ReportsScreen orders={enrichedOrders} />;
+        return <ReportsScreen />;
       case 'items':
         return <ItemsScreen />;
       default:
