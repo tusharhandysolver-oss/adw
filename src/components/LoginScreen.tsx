@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { Mail, Lock, AlertCircle, Chrome } from 'lucide-react';
+import { Mail, Lock, AlertCircle, Chrome, Heart } from 'lucide-react';
 
 interface LoginProps {
   onLoginSuccess: () => void;
@@ -148,8 +148,9 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
           </button>
         </div>
 
-        <p className="text-center text-gray-500 text-xs mt-6">
-          Protected by Firebase Authentication
+        <p className="text-center text-gray-500 text-xs mt-6 flex items-center justify-center gap-1">
+          <Heart className="w-3.5 h-3.5 text-red-500" />
+          made with love by handysolver @2026
         </p>
       </div>
     </div>
