@@ -4,31 +4,52 @@ import { Search, Phone, UserPlus } from 'lucide-react';
 import { format } from 'date-fns';
 import { EmptyState } from './EmptyState';
 import { QuickAddClientModal } from './QuickAddClientModal';
+import { Pagination } from './Pagination';
 import { api } from '../services/api';
 
 export function ClientsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [clients, setClients] = useState<Client[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const fetchData = async () => {
+  const fetchData = async (page: number) => {
     try {
-      const data = await api.getClients();
-      setClients(data);
+      setLoading(true);
+      const response = await api.getClients(page);
+      setClients(response.data || response);
+      setTotalPages(response.pages || 1);
+      setTotalRecords(response.total || 0);
+      setCurrentPage(page);
     } catch (error) {
       console.error("Error fetching clients:", error);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    fetchData(1);
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchData(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   const filteredClients = useMemo(() => {
+    if (!Array.isArray(clients)) return [];
+    if (!searchQuery) return clients;
+    
     return clients.filter(client => 
-      client.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      client.organisation?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      client.phone.includes(searchQuery)
+      (client.full_name?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
+      (client.organisation?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
+      (client.phone || '').includes(searchQuery)
     );
   }, [clients, searchQuery]);
 
@@ -39,7 +60,7 @@ export function ClientsScreen() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input 
             type="text" 
-            placeholder="Search clients by name, org or phone..." 
+            placeholder="Search clients..." 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-orange/20 focus:border-brand-orange transition-all shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]"
@@ -50,53 +71,54 @@ export function ClientsScreen() {
           className="flex items-center gap-2 px-4 py-2.5 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-medium transition-colors shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]"
         >
           <UserPlus className="w-4 h-4" />
-          Add New Client
+          Add New
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex-1 overflow-auto">
-        {filteredClients.length === 0 ? (
-          <EmptyState onClearFilters={() => setSearchQuery('')} message="No clients found matching your search." />
-        ) : (
-          <div className="divide-y divide-gray-100">
-            {filteredClients.map((client) => (
-              <div key={client.id} className="p-6 flex items-center justify-between hover:bg-gray-50/50 transition-colors group">
-                <div className="flex items-center gap-6">
-                  <div className="w-12 h-12 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold text-lg shrink-0">
-                    {client.full_name.substring(0, 1).toUpperCase()}
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900">{client.organisation || client.full_name}</h3>
-                    <div className="flex items-center gap-2 text-sm text-gray-500 mt-1">
-                      <span>{client.full_name} (Contact Person)</span>
-                      <span>•</span>
-                      <span>{client.phone}</span>
+      <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex-1 overflow-hidden flex flex-col">
+        <div className="flex-1 overflow-auto">
+          {loading ? (
+            <div className="flex items-center justify-center h-64">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-500"></div>
+            </div>
+          ) : filteredClients.length === 0 ? (
+            <EmptyState onClearFilters={() => setSearchQuery('')} message="No clients found." />
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {filteredClients.map((client) => (
+                <div key={client.id} className="p-4 sm:p-6 flex items-center justify-between hover:bg-gray-50/50 transition-colors group">
+                  <div className="flex items-center gap-4 flex-1 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold text-sm shrink-0">
+                      {(client.full_name || client.organisation || 'C').substring(0, 1).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold text-gray-900 truncate">{client.organisation || client.full_name}</h3>
+                      <p className="text-xs sm:text-sm text-gray-500">📞 {client.phone || '-'}</p>
                     </div>
                   </div>
-                </div>
-                
-                <div className="flex items-center gap-12">
-                  <div className="text-right">
-                    <p className="text-xs text-gray-400 uppercase tracking-wider font-medium mb-1">Created At</p>
-                    <p className="text-sm text-gray-900 font-medium">{client.created_at ? format(new Date(client.created_at), 'MMM d, yyyy') : '-'}</p>
-                  </div>
                   
-                  <div className="flex items-center gap-2">
-                    <button 
-                      className="p-2.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors relative group/btn"
-                      title="Call Client"
-                    >
-                      <Phone className="w-5 h-5" />
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-white text-xs rounded opacity-0 invisible group-hover/btn:opacity-100 group-hover/btn:visible transition-all whitespace-nowrap z-10">
-                        Call
-                      </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right hidden sm:block">
+                      <p className="text-xs text-gray-400 font-medium">Created</p>
+                      <p className="text-xs text-gray-900 font-medium">{client.created_at ? format(new Date(client.created_at), 'MMM d') : '-'}</p>
+                    </div>
+                    <button className="p-2 text-gray-400 hover:text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors">
+                      <Phone className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalRecords={totalRecords}
+          recordsPerPage={15}
+          onPageChange={fetchData}
+        />
       </div>
 
       <QuickAddClientModal 

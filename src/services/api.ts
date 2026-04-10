@@ -1,12 +1,13 @@
-import { Client, Order, OrderStatus, Payment, QuantityUnit, Service, User } from '../types';
+import { Client, Order, OrderStatus, OrderService, Payment, QuantityUnit, Service, User } from '../types';
 
 const API_BASE = '/api';
 
 export const api = {
   // Clients
-  async getClients(): Promise<Client[]> {
-    const res = await fetch(`${API_BASE}/clients`);
-    return res.json();
+  async getClients(page = 1): Promise<any> {
+    const res = await fetch(`${API_BASE}/clients?page=${page}`);
+    const data = await res.json();
+    return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1 };
   },
   async addClient(client: Partial<Client>): Promise<{ id: number }> {
     const res = await fetch(`${API_BASE}/clients`, {
@@ -30,9 +31,10 @@ export const api = {
   },
 
   // Services (Items)
-  async getServices(): Promise<Service[]> {
-    const res = await fetch(`${API_BASE}/services`);
-    return res.json();
+  async getServices(page = 1): Promise<any> {
+    const res = await fetch(`${API_BASE}/services?page=${page}`);
+    const data = await res.json();
+    return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1 };
   },
   async addService(service: Partial<Service>): Promise<{ id: number }> {
     const res = await fetch(`${API_BASE}/services`, {
@@ -56,10 +58,23 @@ export const api = {
   },
 
   // Orders
-  async getOrders(shop_no?: number): Promise<Order[]> {
-    const url = shop_no ? `${API_BASE}/orders?shop_no=${shop_no}` : `${API_BASE}/orders`;
+  async getOrders(shop_no?: number, page = 1): Promise<any> {
+    const url = shop_no ? `${API_BASE}/orders?shop_no=${shop_no}&page=${page}` : `${API_BASE}/orders?page=${page}`;
     const res = await fetch(url);
-    return res.json();
+    const data = await res.json();
+    return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1 };
+  },
+  async getAllOrders(page = 1, all = false): Promise<any> {
+    const url = all ? `${API_BASE}/orders/all?all=true` : `${API_BASE}/orders/all?page=${page}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    return data.data ? data : { data: data, total: data.length || 0, page: 1, limit: 15, pages: 1 };
+  },
+  async getOverallReport(page = 1, query = ''): Promise<any> {
+    const url = `${API_BASE}/reports/overall?page=${page}${query}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1, statusCounts: [] };
   },
   async addOrder(order: Partial<Order>): Promise<{ id: number }> {
     const res = await fetch(`${API_BASE}/orders`, {
@@ -76,11 +91,17 @@ export const api = {
       body: JSON.stringify(updates)
     });
   },
+  async deleteOrder(id: number): Promise<void> {
+    await fetch(`${API_BASE}/orders/${id}`, {
+      method: 'DELETE'
+    });
+  },
 
   // Payments
-  async getPayments(): Promise<Payment[]> {
-    const res = await fetch(`${API_BASE}/payments`);
-    return res.json();
+  async getPayments(page = 1): Promise<any> {
+    const res = await fetch(`${API_BASE}/payments?page=${page}`);
+    const data = await res.json();
+    return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1 };
   },
   async getOrderPayments(orderId: number): Promise<Payment[]> {
     const res = await fetch(`${API_BASE}/orders/${orderId}/payments`);
@@ -94,6 +115,13 @@ export const api = {
     });
     return res.json();
   },
+  async updatePayment(id: number, updates: Partial<Payment>): Promise<void> {
+    await fetch(`${API_BASE}/payments/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    });
+  },
   async deletePayment(id: number): Promise<void> {
     await fetch(`${API_BASE}/payments/${id}`, {
       method: 'DELETE'
@@ -105,15 +133,23 @@ export const api = {
     const res = await fetch(`${API_BASE}/users`);
     return res.json();
   },
+  async syncUser(user: { username: string; full_name: string }): Promise<void> {
+    await fetch(`${API_BASE}/users/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(user)
+    });
+  },
 
   // Dashboard
   async getDashboardStats(): Promise<any[]> {
     const res = await fetch(`${API_BASE}/dashboard/stats`);
     return res.json();
   },
-  async getOverdueOrders(): Promise<Order[]> {
-    const res = await fetch(`${API_BASE}/dashboard/overdue`);
-    return res.json();
+  async getOverdueOrders(page = 1): Promise<any> {
+    const res = await fetch(`${API_BASE}/dashboard/overdue?page=${page}`);
+    const data = await res.json();
+    return data.data ? data : { data: data, total: 0, page: 1, limit: 15, pages: 1 };
   },
   async getDashboardSummary(): Promise<any> {
     const res = await fetch(`${API_BASE}/dashboard/summary`);
@@ -129,7 +165,7 @@ export const api = {
   },
 
   // Order Services (Breakdown)
-  async getOrderServices(orderId: number): Promise<any[]> {
+  async getOrderServices(orderId: number): Promise<OrderService[]> {
     const res = await fetch(`${API_BASE}/orders/${orderId}/services`);
     return res.json();
   },

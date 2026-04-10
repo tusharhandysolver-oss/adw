@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Order, Client, OrderStatus, Service, QuantityUnit, Payment, User } from '../types';
-import { X, Receipt, Settings, Plus, UserPlus, Trash2, CreditCard, Calendar as CalendarIcon } from 'lucide-react';
+import { Order, Client, OrderStatus, Service, QuantityUnit, Payment, User, OrderService } from '../types';
+import { X, Receipt, Plus, UserPlus, Trash2, CreditCard, Calendar as CalendarIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import { api } from '../services/api';
 import { format } from 'date-fns';
 
 interface OrderDrawerProps {
-  order: Order;
+  order?: Order;
+  mode: 'edit' | 'create';
+  shop_no: number;
   onClose: () => void;
   onUpdate: (message: string) => void;
   onUpdateOrder: (order: Order) => void;
@@ -16,13 +18,13 @@ const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(amount);
 };
 
-export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDrawerProps) {
+export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateOrder }: OrderDrawerProps) {
   const [clients, setClients] = useState<Client[]>([]);
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [units, setUnits] = useState<QuantityUnit[]>([]);
   const [users, setUsers] = useState<User[]>([]);
-  const [orderServices, setOrderServices] = useState<any[]>([]);
+  const [orderServices, setOrderServices] = useState<OrderService[]>([]);
   const [orderPayments, setOrderPayments] = useState<Payment[]>([]);
   
   const [isQuickAddClient, setIsQuickAddClient] = useState(false);
@@ -38,6 +40,37 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
     pricing_type: 1 // 1: Flat, 2: Service Based
   });
 
+  const [orderForm, setOrderForm] = useState({
+    client_id: order?.client_id || 0,
+    status_id: order?.status_id || 0,
+    due_date: order?.due_date ? order.due_date.split('T')[0] : format(new Date(), 'yyyy-MM-dd'),
+    design_value: order?.design_value || 0,
+    amount: order?.amount || 0,
+    advance: order?.advance || 0,
+    balance: order?.balance || 0,
+    shop_no: order?.shop_no || shop_no,
+    order_date: order?.order_date || new Date().toISOString()
+  });
+
+  const [savedOrder, setSavedOrder] = useState<Order | undefined>(order);
+  const [activeStep, setActiveStep] = useState<number>(1);
+  const [isOrderDetailsSaved, setIsOrderDetailsSaved] = useState<boolean>(Boolean(order?.id));
+  const [isServicesSaved, setIsServicesSaved] = useState<boolean>(Boolean(order?.id));
+
+  const [draftOrderServices, setDraftOrderServices] = useState<OrderService[]>([]);
+  const [draftPayments, setDraftPayments] = useState<Payment[]>([]);
+  const nextLocalId = useRef(-1);
+  const [isQuickAddServiceOpen, setIsQuickAddServiceOpen] = useState(false);
+  const serviceSelectRef = useRef<HTMLSelectElement>(null);
+  const [quickService, setQuickService] = useState<Partial<Service>>({
+    name: '',
+    rate: 0,
+    unit: 0
+  });
+
+  // Payment CRUD state
+  const [isAddingPayment, setIsAddingPayment] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [newPayment, setNewPayment] = useState({
     amount: 0,
     date: format(new Date(), 'yyyy-MM-dd'),
@@ -45,17 +78,16 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
     description: ''
   });
 
-  const serviceSelectRef = useRef<HTMLSelectElement>(null);
-  const paymentAmountRef = useRef<HTMLInputElement>(null);
-
   const fetchOrderData = useCallback(async () => {
+    const currentOrderId = savedOrder?.id || order?.id;
+    if (!currentOrderId) return;
     const [os, op] = await Promise.all([
-      api.getOrderServices(order.id),
-      api.getOrderPayments(order.id)
+      api.getOrderServices(currentOrderId),
+      api.getOrderPayments(currentOrderId)
     ]);
     setOrderServices(os);
     setOrderPayments(op);
-  }, [order.id]);
+  }, [order, savedOrder]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -66,25 +98,72 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
         api.getUnits(),
         api.getUsers()
       ]);
-      setClients(c);
+      setClients(c.data || c);
       setStatuses(s);
-      setServices(sv);
-      setUnits(u);
+      setServices(sv.data || sv);
+      setUnits(u.data || u);
       setUsers(us);
-      
-      // Set default receiver if users exist
-      if (us.length > 0 && newPayment.received_by === 0) {
-        setNewPayment(prev => ({ ...prev, received_by: us[0].id }));
-      }
     };
     fetchData();
     fetchOrderData();
   }, [fetchOrderData]);
 
+  useEffect(() => {
+    setOrderForm(prev => ({
+      ...prev,
+      client_id: order?.client_id || 0,
+      status_id: order?.status_id || statuses[0]?.id || prev.status_id,
+      due_date: order?.due_date ? order?.due_date.split('T')[0] : format(new Date(), 'yyyy-MM-dd'),
+      design_value: order?.design_value || 0,
+      amount: order?.amount || 0,
+      advance: order?.advance || 0,
+      balance: order?.balance || 0,
+      shop_no: order?.shop_no || shop_no,
+      order_date: order?.order_date || new Date().toISOString()
+    }));
+
+    setSavedOrder(order);
+    setIsOrderDetailsSaved(Boolean(order?.id));
+    setIsServicesSaved(Boolean(order?.id));
+    setActiveStep(order?.id ? 3 : 1); // For existing orders, show all steps; for new, start at step 1
+
+    if (mode === 'create') {
+      setDraftOrderServices([]);
+      setDraftPayments([]);
+    }
+  }, [order, statuses, mode]);
+
   const handleAddOrderService = async () => {
     if (!newOS.services_id) return;
-    await api.addOrderService(order.id, newOS);
-    onUpdate(`Service added to order`);
+    const payload = getComputedServiceValues(newOS);
+    const selectedService = services.find(s => s.id === payload.services_id);
+    const unitName = units.find(u => u.id === payload.quantity_unit)?.name || '';
+
+    if (mode === 'create') {
+      setDraftOrderServices(prev => [
+        ...prev,
+        {
+          id: nextLocalId.current--,
+          created_at: new Date().toISOString(),
+          orders_id: 0,
+          services_id: payload.services_id,
+          quantity: payload.quantity,
+          rate: payload.rate,
+          quantity_unit: payload.quantity_unit,
+          description: payload.description,
+          amount: payload.amount,
+          pricing_type: payload.pricing_type,
+          service_name: selectedService?.name,
+          unit_name: unitName
+        }
+      ]);
+      onUpdate(`Service added to draft order`);
+    } else if (order) {
+      await api.addOrderService(order.id, payload);
+      onUpdate(`Service added to order`);
+      fetchOrderData();
+    }
+
     setNewOS({
       services_id: 0,
       quantity: 1,
@@ -94,50 +173,243 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
       amount: 0,
       pricing_type: 1
     });
-    fetchOrderData();
     serviceSelectRef.current?.focus();
   };
 
   const handleDeleteOrderService = async (id: number) => {
+    if (mode === 'create') {
+      setDraftOrderServices(prev => prev.filter(item => item.id !== id));
+      onUpdate(`Draft service removed`);
+      return;
+    }
     await api.deleteOrderService(id);
     onUpdate(`Service removed`);
     fetchOrderData();
   };
 
-  const handleAddPayment = async () => {
-    if (newPayment.amount <= 0) return;
-    await api.addPayment({
-      order: order.id,
-      ...newPayment
-    });
-    onUpdate(`Payment of ${formatCurrency(newPayment.amount)} recorded`);
-    setNewPayment({
-      ...newPayment,
-      amount: 0,
-      description: ''
-    });
-    fetchOrderData();
-    paymentAmountRef.current?.focus();
-  };
 
   const handleDeletePayment = async (id: number) => {
+    if (mode === 'create') {
+      setDraftPayments(prev => prev.filter(item => item.id !== id));
+      onUpdate(`Draft payment removed`);
+      return;
+    }
     await api.deletePayment(id);
     onUpdate(`Payment removed`);
     fetchOrderData();
   };
 
+  const handleAddPayment = async () => {
+    if (!newPayment.amount || !newPayment.received_by) return;
+
+    const paymentData = {
+      order: savedOrder?.id || order?.id || 0,
+      amount: newPayment.amount,
+      date: new Date(newPayment.date).toISOString(),
+      received_by: newPayment.received_by,
+      description: newPayment.description
+    };
+
+    if (mode === 'create') {
+      setDraftPayments(prev => [
+        ...prev,
+        {
+          id: nextLocalId.current--,
+          created_at: new Date().toISOString(),
+          order: 0,
+          amount: paymentData.amount,
+          date: paymentData.date,
+          received_by: paymentData.received_by,
+          description: paymentData.description,
+          received_by_name: users.find(u => u.id === paymentData.received_by)?.full_name
+        }
+      ]);
+      onUpdate(`Payment added to draft`);
+    } else {
+      await api.addPayment(paymentData);
+      onUpdate(`Payment added`);
+      fetchOrderData();
+    }
+
+    setNewPayment({
+      amount: 0,
+      date: format(new Date(), 'yyyy-MM-dd'),
+      received_by: 0,
+      description: ''
+    });
+    setIsAddingPayment(false);
+  };
+
+  const handleEditPayment = async () => {
+    if (!editingPayment || !editingPayment.amount || !editingPayment.received_by) return;
+
+    const paymentData = {
+      amount: editingPayment.amount,
+      date: new Date(editingPayment.date).toISOString(),
+      received_by: editingPayment.received_by,
+      description: editingPayment.description
+    };
+
+    if (mode === 'create') {
+      setDraftPayments(prev => prev.map(p => 
+        p.id === editingPayment.id ? { ...p, ...paymentData, received_by_name: users.find(u => u.id === paymentData.received_by)?.full_name } : p
+      ));
+      onUpdate(`Draft payment updated`);
+    } else {
+      await api.updatePayment(editingPayment.id, paymentData);
+      onUpdate(`Payment updated`);
+      fetchOrderData();
+    }
+
+    setEditingPayment(null);
+  };
+
   const handleQuickAddClient = async () => {
     if (!newClient.full_name || !newClient.phone) return;
     const res = await api.addClient(newClient);
-    await api.updateOrder(order.id, { client_id: res.id });
-    onUpdate(`Client added and linked`);
+    setOrderForm(prev => ({ ...prev, client_id: res.id }));
+    onUpdate(`Client created and selected`);
     setIsQuickAddClient(false);
     setNewClient({ full_name: '', phone: '', organisation: '', email: '' });
   };
 
   const handleUpdateStatus = async (statusId: number) => {
-    await api.updateOrder(order.id, { status_id: statusId });
-    onUpdate(`Status updated`);
+    setOrderForm(prev => ({ ...prev, status_id: statusId }));
+  };
+
+  const handleSaveCompleteOrder = async () => {
+    if (!orderForm.client_id) {
+      onUpdate('Please select a client.');
+      return;
+    }
+
+    try {
+      let orderId = savedOrder?.id || order?.id;
+
+      // Save or update order details
+      if (mode === 'create') {
+        const createPayload = {
+          order_date: new Date().toISOString(),
+          client_id: orderForm.client_id,
+          status_id: orderForm.status_id,
+          due_date: new Date(orderForm.due_date).toISOString(),
+          design_value: orderForm.design_value,
+          amount: orderForm.amount,
+          advance: orderForm.advance,
+          balance: orderForm.balance,
+          shop_no: orderForm.shop_no,
+          items: []
+        };
+
+        const res = await api.addOrder(createPayload);
+        setSavedOrder(res);
+        orderId = res.id;
+        onUpdate('Order created successfully.');
+      } else if (order) {
+        await api.updateOrder(order.id, {
+          client_id: orderForm.client_id,
+          status_id: orderForm.status_id,
+          due_date: new Date(orderForm.due_date).toISOString(),
+          design_value: orderForm.design_value
+        });
+        setSavedOrder({ ...order, ...orderForm });
+        onUpdate('Order updated successfully.');
+      }
+
+      // Save draft services if in create mode
+      if (mode === 'create' && draftOrderServices.length > 0 && orderId) {
+        for (const service of draftOrderServices) {
+          await api.addOrderService(orderId, {
+            services_id: service.services_id,
+            quantity: service.quantity,
+            rate: service.rate,
+            quantity_unit: service.quantity_unit,
+            description: service.description,
+            amount: service.amount,
+            pricing_type: service.pricing_type
+          });
+        }
+        setDraftOrderServices([]);
+      }
+
+      // Save draft payments if in create mode
+      if (mode === 'create' && draftPayments.length > 0 && orderId) {
+        for (const payment of draftPayments) {
+          await api.addPayment({
+            order: orderId,
+            amount: payment.amount,
+            date: payment.date,
+            received_by: payment.received_by,
+            description: payment.description
+          });
+        }
+        setDraftPayments([]);
+      }
+
+      // Calculate and update totals
+      if (orderId) {
+        const [services, payments] = await Promise.all([
+          api.getOrderServices(orderId),
+          api.getOrderPayments(orderId)
+        ]);
+
+        const totalServices = services.reduce((sum, s) => sum + (s.amount || 0), 0);
+        const totalPayments = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+        const balance = totalServices - totalPayments;
+
+        await api.updateOrder(orderId, {
+          amount: totalServices,
+          advance: totalPayments,
+          balance: balance
+        });
+
+        fetchOrderData();
+      }
+
+      onUpdate('Complete order saved successfully.');
+      onClose();
+    } catch (error) {
+      console.error('Error saving complete order:', error);
+      onUpdate('Error saving order. Please try again.');
+    }
+  };
+
+  const handleSaveStep = () => {
+    return handleSaveCompleteOrder();
+  };
+
+  const displayedOrderServices = mode === 'create' ? draftOrderServices : orderServices;
+  const displayedOrderPayments = mode === 'create' ? draftPayments : orderPayments;
+
+  const totalServicesAmount = displayedOrderServices.reduce((sum, os) => sum + (os.amount || 0), 0);
+  const totalPaymentsAmount = displayedOrderPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const balance = totalServicesAmount - totalPaymentsAmount;
+
+  const formatOrderService = (os: OrderService) => {
+    const serviceName = os.service_details?.name || os.service_name || 'Service';
+    const unitName = os.unit_details?.name || os.unit_name || units.find(u => u.id === os.quantity_unit)?.name || '';
+    return { serviceName, unitName };
+  };
+
+  const getComputedServiceValues = (os: typeof newOS) => {
+    const selectedService = services.find(s => s.id === os.services_id);
+    let rate = os.rate;
+    let amount = os.amount;
+    const qty = Number(os.quantity) || 0;
+
+    if (os.pricing_type === 1) {
+      if (!rate && selectedService?.rate) rate = selectedService.rate;
+      if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
+    } else {
+      if (!rate && amount && qty) rate = Math.round((amount / qty) * 100) / 100;
+      if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
+    }
+
+    return {
+      ...os,
+      rate: Math.max(0, rate || 0),
+      amount: Math.max(0, amount || 0)
+    };
   };
 
   // Pricing logic for UI preview
@@ -151,7 +423,7 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
 
     if (newOS.pricing_type === 1) { // Flat
       if (!rate && selectedService?.rate) rate = selectedService.rate;
-      if (rate && qty) amount = Math.round(rate * qty * 100) / 100;
+      if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
     } else { // Service Based
       if (!rate && amount && qty) rate = Math.round((amount / qty) * 100) / 100;
       if (!amount && rate && qty) amount = Math.round(rate * qty * 100) / 100;
@@ -160,11 +432,7 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
     if (rate !== newOS.rate || amount !== newOS.amount) {
       setNewOS(prev => ({ ...prev, rate, amount }));
     }
-  }, [newOS.services_id, newOS.pricing_type, newOS.quantity, services]);
-
-  const totalServicesAmount = orderServices.reduce((sum, os) => sum + os.amount, 0);
-  const totalPaymentsAmount = orderPayments.reduce((sum, p) => sum + p.amount, 0);
-  const balance = totalServicesAmount - totalPaymentsAmount;
+  }, [newOS.services_id, newOS.pricing_type, newOS.quantity, newOS.rate, newOS.amount, services]);
 
   return (
     <>
@@ -179,8 +447,8 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
       >
         <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-gray-100 shrink-0">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Order #{order.id}</h2>
-            <p className="text-sm text-gray-500">{order.client?.organisation || order.client?.full_name || 'No Client Linked'}</p>
+            <h2 className="text-lg font-semibold text-gray-900">{mode === 'create' ? 'New Order' : `Order #${order?.id}`}</h2>
+            <p className="text-sm text-gray-500">{clients.find(c => c.id === orderForm.client_id)?.organisation || clients.find(c => c.id === orderForm.client_id)?.full_name || 'Client, services and payments'}</p>
           </div>
           <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
             <X className="w-5 h-5" />
@@ -188,95 +456,230 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-8">
-          {/* Client Section */}
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-slate-600" />
-                <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Client Details</h3>
-              </div>
-              <button onClick={() => setIsQuickAddClient(!isQuickAddClient)} className="text-xs font-medium text-brand-orange hover:underline">
-                {isQuickAddClient ? 'Cancel' : 'Quick Add'}
-              </button>
+          {/* Order Details */}
+          <section className="bg-white border border-gray-200 rounded-3xl p-5 shadow-sm">
+            <div className="mb-5">
+              <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Order Details</h3>
+              <p className="text-xs text-gray-500">Basic order information and client details.</p>
             </div>
 
-            {isQuickAddClient ? (
-              <div className="bg-white border border-brand-orange/20 rounded-lg p-4 space-y-3 shadow-sm">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input type="text" placeholder="Full Name*" className="text-sm border border-gray-200 rounded-md p-2" value={newClient.full_name} onChange={(e) => setNewClient({...newClient, full_name: e.target.value})} />
-                  <input type="text" placeholder="Phone*" className="text-sm border border-gray-200 rounded-md p-2" value={newClient.phone} onChange={(e) => setNewClient({...newClient, phone: e.target.value})} />
-                  <input type="text" placeholder="Organisation" className="text-sm border border-gray-200 rounded-md p-2" value={newClient.organisation} onChange={(e) => setNewClient({...newClient, organisation: e.target.value})} />
-                  <input type="email" placeholder="Email" className="text-sm border border-gray-200 rounded-md p-2" value={newClient.email} onChange={(e) => setNewClient({...newClient, email: e.target.value})} />
-                </div>
-                <button onClick={handleQuickAddClient} className="w-full py-2 bg-brand-orange text-white rounded-md text-sm font-medium hover:bg-brand-orange-hover">Save & Link</button>
-              </div>
-            ) : (
-              <div className="bg-white border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                {order.client ? (
-                  <div className="flex flex-col">
-                    <span className="font-medium text-gray-900">{order.client.full_name}</span>
-                    <span className="text-xs text-gray-500">{order.client.organisation} • {order.client.phone}</span>
+            <div className="grid gap-4">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Client</label>
+                  <div className="flex items-center gap-2">
+                    <select
+                      className="flex-1 text-sm border border-gray-200 rounded-lg p-3 bg-white"
+                      value={orderForm.client_id}
+                      onChange={(e) => setOrderForm({ ...orderForm, client_id: Number(e.target.value) })}
+                    >
+                      <option value={0}>Select client</option>
+                      {clients.map(c => (
+                        <option key={c.id} value={c.id}>{c.full_name} ({c.organisation || 'No Org'})</option>
+                      ))}
+                    </select>
+                    <button 
+                      onClick={() => setIsQuickAddClient(!isQuickAddClient)}
+                      className="p-3 text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors"
+                      title="Quick Add Client"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                    </button>
                   </div>
-                ) : <span className="text-sm text-gray-400 italic">No client linked</span>}
-                <select className="text-xs border border-gray-200 rounded p-1.5 focus:border-brand-orange" value={order.client_id} onChange={async (e) => {
-                  await api.updateOrder(order.id, { client_id: Number(e.target.value) });
-                  onUpdate('Client linked');
-                }}>
-                  <option value={0}>Change Client...</option>
-                  {clients.map(c => <option key={c.id} value={c.id}>{c.full_name} ({c.organisation || 'No Org'})</option>)}
-                </select>
+                </div>
+                <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Status</label>
+                    <select
+                      className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
+                      value={orderForm.status_id}
+                      onChange={(e) => handleUpdateStatus(Number(e.target.value))}
+                    >
+                      {statuses.map(s => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Due Date</label>
+                    <input
+                      type="date"
+                      className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
+                      value={orderForm.due_date}
+                      onChange={(e) => setOrderForm({ ...orderForm, due_date: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Design Value</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">₹</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        className="w-full text-sm border border-gray-200 rounded-lg p-3 pl-10 bg-white"
+                        value={orderForm.design_value}
+                        onChange={(e) => setOrderForm({ ...orderForm, design_value: Number(e.target.value) })}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
-            )}
+
+              {isQuickAddClient && (
+                <div className="bg-slate-50 border border-brand-orange/20 rounded-3xl p-4 grid gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Full Name*"
+                      className="text-sm border border-gray-200 rounded-lg p-3"
+                      value={newClient.full_name}
+                      onChange={(e) => setNewClient({ ...newClient, full_name: e.target.value })}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Phone*"
+                      className="text-sm border border-gray-200 rounded-lg p-3"
+                      value={newClient.phone}
+                      onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Organisation"
+                      className="text-sm border border-gray-200 rounded-lg p-3"
+                      value={newClient.organisation}
+                      onChange={(e) => setNewClient({ ...newClient, organisation: e.target.value })}
+                    />
+                    <input
+                      type="email"
+                      placeholder="Email"
+                      className="text-sm border border-gray-200 rounded-lg p-3"
+                      value={newClient.email}
+                      onChange={(e) => setNewClient({ ...newClient, email: e.target.value })}
+                    />
+                  </div>
+                  <button
+                    onClick={handleQuickAddClient}
+                    className="w-full py-3 bg-brand-orange text-white rounded-xl text-sm font-semibold hover:bg-brand-orange-hover"
+                  >
+                    Save Client
+                  </button>
+                </div>
+              )}
+            </div>
           </section>
 
-          {/* Combined Entry Form Container */}
           <div className="grid grid-cols-1 gap-8">
             {/* Service Breakdown */}
             <section>
-              <div className="flex items-center gap-2 mb-4">
-                <Receipt className="w-5 h-5 text-slate-600" />
+              <div className="mb-4">
                 <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Service Breakdown</h3>
+                <p className="text-xs text-gray-500">Add services and quantities for this order.</p>
               </div>
               
               <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm min-w-[700px]">
+                  <table className="w-full text-left text-sm min-w-[600px]">
                     <thead className="bg-gray-50 border-b border-gray-200 text-gray-500">
                       <tr>
-                        <th className="px-3 py-2 font-medium">Service / Description</th>
-                        <th className="px-3 py-2 font-medium text-right">Qty</th>
-                        <th className="px-3 py-2 font-medium text-right">Rate</th>
-                        <th className="px-3 py-2 font-medium text-right">Amount</th>
-                        <th className="px-3 py-2 font-medium text-center">Act</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium w-1/2 min-w-[200px]">Service / Description</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium text-center w-1/6 min-w-[80px]">Qty</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium text-center w-1/6 min-w-[80px]">Rate</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium text-center w-1/6 min-w-[100px]">Amount</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium text-center w-1/12 min-w-[60px]">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {/* Entry Row */}
                       <tr className="bg-orange-50/50">
-                        <td className="px-3 py-3">
-                          <div className="space-y-2">
-                            <select 
-                              ref={serviceSelectRef}
-                              className="w-full text-xs border border-gray-200 rounded p-1.5 focus:border-brand-orange bg-white"
-                              value={newOS.services_id}
-                              onChange={(e) => {
-                                const sid = Number(e.target.value);
-                                const s = services.find(sv => sv.id === sid);
-                                setNewOS({ ...newOS, services_id: sid, quantity_unit: s?.unit || 0, rate: s?.rate || 0 });
-                              }}
-                            >
-                              <option value={0}>Select Service...</option>
-                              {services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                            </select>
+                        <td className="px-2 sm:px-4 py-4 w-1/2">
+                          <div className="space-y-3">
+                            <div className="flex items-center gap-2">
+                              <select 
+                                ref={serviceSelectRef}
+                                className="flex-1 text-xs border border-gray-200 rounded-lg p-2 focus:border-brand-orange bg-white"
+                                value={newOS.services_id}
+                                onChange={(e) => {
+                                  const sid = Number(e.target.value);
+                                  const s = services.find(sv => sv.id === sid);
+                                  setNewOS({ ...newOS, services_id: sid, quantity_unit: s?.unit || 0, rate: s?.rate || 0 });
+                                }}
+                              >
+                                <option value={0}>Select Service...</option>
+                                {services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setIsQuickAddServiceOpen(prev => !prev)}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-brand-orange hover:bg-brand-orange/10 transition-colors"
+                                title="Quick Add Service"
+                              >
+                                <Plus size={14} />
+                              </button>
+                            </div>
+                            {isQuickAddServiceOpen && (
+                              <div className="bg-slate-50 border border-brand-orange/20 rounded-xl p-3 space-y-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                  <input
+                                    type="text"
+                                    placeholder="Service name"
+                                    className="text-xs border border-gray-200 rounded p-2 w-full"
+                                    value={quickService.name || ''}
+                                    onChange={(e) => setQuickService({ ...quickService, name: e.target.value })}
+                                  />
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    placeholder="Rate"
+                                    className="text-xs border border-gray-200 rounded p-2 w-full"
+                                    value={quickService.rate || ''}
+                                    onChange={(e) => setQuickService({ ...quickService, rate: Number(e.target.value) })}
+                                  />
+                                  <select
+                                    className="text-xs border border-gray-200 rounded p-2 w-full"
+                                    value={quickService.unit || 0}
+                                    onChange={(e) => setQuickService({ ...quickService, unit: Number(e.target.value) })}
+                                  >
+                                    <option value={0}>Unit</option>
+                                    {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                  </select>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!quickService.name || !quickService.unit) return;
+                                    const res = await api.addService({
+                                      name: quickService.name,
+                                      rate: quickService.rate || 0,
+                                      unit: quickService.unit
+                                    });
+                                    const added = await api.getServices();
+                                    setServices(added);
+                                    setNewOS(prev => ({
+                                      ...prev,
+                                      services_id: res.id,
+                                      quantity_unit: quickService.unit,
+                                      rate: quickService.rate || 0
+                                    }));
+                                    setQuickService({ name: '', rate: 0, unit: 0 });
+                                    setIsQuickAddServiceOpen(false);
+                                  }}
+                                  className="w-full py-2 bg-brand-orange text-white rounded-lg text-xs font-semibold hover:bg-brand-orange-hover"
+                                >
+                                  Add Service
+                                </button>
+                              </div>
+                            )}
                             <input 
                               type="text" placeholder="Description..." 
-                              className="w-full text-xs border border-gray-200 rounded p-1.5 focus:border-brand-orange bg-white"
+                              className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-brand-orange bg-white"
                               value={newOS.description}
                               onChange={(e) => setNewOS({...newOS, description: e.target.value})}
                             />
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <select 
-                                className="text-[10px] border border-gray-200 rounded p-1 focus:border-brand-orange bg-white"
+                                className="text-[10px] border border-gray-200 rounded p-1.5 focus:border-brand-orange bg-white"
                                 value={newOS.pricing_type}
                                 onChange={(e) => setNewOS({...newOS, pricing_type: Number(e.target.value)})}
                               >
@@ -284,7 +687,7 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
                                 <option value={2}>Service Based</option>
                               </select>
                               <select 
-                                className="text-[10px] border border-gray-200 rounded p-1 focus:border-brand-orange bg-white"
+                                className="text-[10px] border border-gray-200 rounded p-1.5 focus:border-brand-orange bg-white"
                                 value={newOS.quantity_unit}
                                 onChange={(e) => setNewOS({...newOS, quantity_unit: Number(e.target.value)})}
                               >
@@ -294,42 +697,70 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3 align-top">
-                          <input type="number" className="w-16 text-xs border border-gray-200 rounded p-1.5 text-right" value={newOS.quantity} onChange={(e) => setNewOS({...newOS, quantity: Number(e.target.value)})} />
+                        <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                          <input 
+                            type="number" 
+                            className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center" 
+                            value={newOS.quantity} 
+                            onChange={(e) => setNewOS({...newOS, quantity: Number(e.target.value)})} 
+                          />
                         </td>
-                        <td className="px-3 py-3 align-top">
-                          <input type="number" className="w-20 text-xs border border-gray-200 rounded p-1.5 text-right" value={newOS.rate} onChange={(e) => setNewOS({...newOS, rate: Number(e.target.value)})} />
+                        <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                          <input 
+                            type="number" 
+                            step="0.01" 
+                            className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center" 
+                            value={newOS.rate} 
+                            onChange={(e) => setNewOS({...newOS, rate: Number(e.target.value)})} 
+                          />
                         </td>
-                        <td className="px-3 py-3 align-top">
-                          <input type="number" className="w-24 text-xs border border-gray-200 rounded p-1.5 text-right font-bold text-brand-orange" value={newOS.amount} onChange={(e) => setNewOS({...newOS, amount: Number(e.target.value)})} />
+                        <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                          <input 
+                            type="number" 
+                            step="0.01" 
+                            className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center font-bold text-brand-orange" 
+                            value={newOS.amount} 
+                            onChange={(e) => setNewOS({...newOS, amount: Number(e.target.value)})} 
+                          />
                         </td>
-                        <td className="px-3 py-3 text-center align-top">
-                          <button onClick={handleAddOrderService} className="p-2 bg-brand-orange text-white rounded-lg hover:bg-brand-orange-hover shadow-sm"><Plus size={16} /></button>
+                        <td className="px-2 sm:px-4 py-4 text-center w-1/12">
+                          <button 
+                            onClick={handleAddOrderService} 
+                            className="p-2 bg-brand-orange text-white rounded-lg hover:bg-brand-orange-hover shadow-sm"
+                          >
+                            <Plus size={16} />
+                          </button>
                         </td>
                       </tr>
                       {/* Existing Services */}
-                      {orderServices.map((os) => (
-                        <tr key={os.id} className="group">
-                          <td className="px-3 py-3">
-                            <p className="font-bold text-gray-900">{os.service_name}</p>
-                            {os.description && <p className="text-xs text-gray-500 mt-0.5">{os.description}</p>}
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">
-                                {os.pricing_type === 1 ? 'Flat' : 'Service'}
-                              </span>
-                              <span className="text-[10px] text-gray-400 font-medium">{os.unit_name}</span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-3 text-right text-gray-600 font-medium">{os.quantity}</td>
-                          <td className="px-3 py-3 text-right text-gray-600">₹{os.rate}</td>
-                          <td className="px-3 py-3 text-right font-bold text-gray-900">₹{os.amount}</td>
-                          <td className="px-3 py-3 text-center">
-                            <button onClick={() => handleDeleteOrderService(os.id)} className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors opacity-0 group-hover:opacity-100">
-                              <Trash2 size={14} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {displayedOrderServices.map((os) => {
+                        const { serviceName, unitName } = formatOrderService(os);
+                        return (
+                          <tr key={os.id} className="group">
+                            <td className="px-2 sm:px-4 py-4 w-1/2">
+                              <p className="font-bold text-gray-900">{serviceName}</p>
+                              {os.description && <p className="text-xs text-gray-500 mt-1">{os.description}</p>}
+                              <div className="flex flex-wrap items-center gap-2 mt-2">
+                                <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-1 rounded uppercase font-bold tracking-wider">
+                                  {os.pricing_type === 1 ? 'Flat' : 'Service'}
+                                </span>
+                                {unitName && <span className="text-[10px] text-gray-400 font-medium">{unitName}</span>}
+                              </div>
+                            </td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 text-gray-600 font-medium">{os.quantity}</td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 text-gray-600">₹{os.rate}</td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 font-bold text-gray-900">₹{os.amount}</td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/12">
+                              <button 
+                                onClick={() => handleDeleteOrderService(os.id)} 
+                                className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors opacity-0 group-hover:opacity-100"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -338,83 +769,197 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
 
             {/* Payments Received */}
             <section>
-              <div className="flex items-center gap-2 mb-4">
-                <CreditCard className="w-5 h-5 text-slate-600" />
-                <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Payments Received</h3>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Payments Received</h3>
+                  <p className="text-xs text-gray-500">Track all payments made for this order.</p>
+                </div>
+                <button
+                  onClick={() => setIsAddingPayment(true)}
+                  className="inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                >
+                  <Plus size={14} className="mr-1" />
+                  Add Payment
+                </button>
               </div>
               
               <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm min-w-[700px]">
+                  <table className="w-full text-left text-sm min-w-[500px]">
                     <thead className="bg-gray-50 border-b border-gray-200 text-gray-500">
                       <tr>
-                        <th className="px-3 py-2 font-medium">Date / Receiver</th>
-                        <th className="px-3 py-2 font-medium">Description</th>
-                        <th className="px-3 py-2 font-medium text-right">Amount</th>
-                        <th className="px-3 py-2 font-medium text-center">Act</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium w-1/4 min-w-[120px]">Date / Receiver</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium w-1/3 min-w-[150px]">Description</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium text-center w-1/6 min-w-[100px]">Amount</th>
+                        <th className="px-2 sm:px-4 py-3 font-medium text-center w-1/6 min-w-[80px]">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {/* Entry Row */}
-                      <tr className="bg-emerald-50/50">
-                        <td className="px-3 py-3">
-                          <div className="space-y-2">
-                            <div className="flex items-center gap-2">
-                              <CalendarIcon size={12} className="text-gray-400" />
-                              <input 
-                                type="date" 
-                                className="text-xs border border-gray-200 rounded p-1 focus:border-emerald-500 bg-white"
+                      {/* Add Payment Row */}
+                      {isAddingPayment && (
+                        <tr className="bg-emerald-50/50">
+                          <td className="px-2 sm:px-4 py-4 w-1/4">
+                            <div className="space-y-2">
+                              <input
+                                type="date"
+                                className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-emerald-600 bg-white"
                                 value={newPayment.date}
-                                onChange={(e) => setNewPayment({...newPayment, date: e.target.value})}
+                                onChange={(e) => setNewPayment({ ...newPayment, date: e.target.value })}
+                              />
+                              <select
+                                className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-emerald-600 bg-white"
+                                value={newPayment.received_by}
+                                onChange={(e) => setNewPayment({ ...newPayment, received_by: Number(e.target.value) })}
+                              >
+                                <option value={0}>Select Receiver</option>
+                                {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                              </select>
+                            </div>
+                          </td>
+                          <td className="px-2 sm:px-4 py-4 w-1/3">
+                            <input
+                              type="text"
+                              placeholder="Payment description..."
+                              className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-emerald-600 bg-white"
+                              value={newPayment.description}
+                              onChange={(e) => setNewPayment({ ...newPayment, description: e.target.value })}
+                            />
+                          </td>
+                          <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                            <div className="relative">
+                              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs">₹</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                className="w-full text-xs border border-gray-200 rounded-lg p-2 pl-6 text-center font-bold text-emerald-600 focus:border-emerald-600 bg-white"
+                                value={newPayment.amount}
+                                onChange={(e) => setNewPayment({ ...newPayment, amount: Number(e.target.value) })}
                               />
                             </div>
-                            <select 
-                              className="w-full text-xs border border-gray-200 rounded p-1.5 focus:border-emerald-500 bg-white"
-                              value={newPayment.received_by}
-                              onChange={(e) => setNewPayment({...newPayment, received_by: Number(e.target.value)})}
-                            >
-                              <option value={0}>Received By...</option>
-                              {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
-                            </select>
-                          </div>
-                        </td>
-                        <td className="px-3 py-3 align-top">
-                          <textarea 
-                            placeholder="Payment details..." 
-                            className="w-full text-xs border border-gray-200 rounded p-1.5 focus:border-emerald-500 bg-white h-16 resize-none"
-                            value={newPayment.description}
-                            onChange={(e) => setNewPayment({...newPayment, description: e.target.value})}
-                          />
-                        </td>
-                        <td className="px-3 py-3 align-top">
-                          <input 
-                            ref={paymentAmountRef}
-                            type="number" 
-                            className="w-24 text-xs border border-gray-200 rounded p-1.5 text-right font-bold text-emerald-600" 
-                            value={newPayment.amount || ''} 
-                            onChange={(e) => setNewPayment({...newPayment, amount: Number(e.target.value)})} 
-                          />
-                        </td>
-                        <td className="px-3 py-3 text-center align-top">
-                          <button onClick={handleAddPayment} className="p-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-sm"><Plus size={16} /></button>
-                        </td>
-                      </tr>
-                      {/* Existing Payments */}
-                      {orderPayments.map((p) => (
-                        <tr key={p.id} className="group">
-                          <td className="px-3 py-3">
-                            <p className="font-bold text-gray-900">{format(new Date(p.date), 'MMM d, yyyy')}</p>
-                            <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider mt-0.5">By: {p.received_by_name}</p>
                           </td>
-                          <td className="px-3 py-3 text-gray-600 italic text-xs">{p.description || '-'}</td>
-                          <td className="px-3 py-3 text-right font-bold text-emerald-600">{formatCurrency(p.amount)}</td>
-                          <td className="px-3 py-3 text-center">
-                            <button onClick={() => handleDeletePayment(p.id)} className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors opacity-0 group-hover:opacity-100">
-                              <Trash2 size={14} />
-                            </button>
+                          <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                            <div className="flex gap-1 justify-center">
+                              <button 
+                                onClick={handleAddPayment}
+                                className="p-1.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
+                              >
+                                <Plus size={14} />
+                              </button>
+                              <button 
+                                onClick={() => {
+                                  setIsAddingPayment(false);
+                                  setNewPayment({
+                                    amount: 0,
+                                    date: format(new Date(), 'yyyy-MM-dd'),
+                                    received_by: 0,
+                                    description: ''
+                                  });
+                                }}
+                                className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
-                      ))}
+                      )}
+
+                      {/* Edit Payment Row */}
+                      {editingPayment && (
+                        <tr className="bg-blue-50/50">
+                          <td className="px-2 sm:px-4 py-4 w-1/4">
+                            <div className="space-y-2">
+                              <input
+                                type="date"
+                                className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-blue-600 bg-white"
+                                value={editingPayment.date.split('T')[0]}
+                                onChange={(e) => setEditingPayment({ ...editingPayment, date: e.target.value })}
+                              />
+                              <select
+                                className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-blue-600 bg-white"
+                                value={editingPayment.received_by}
+                                onChange={(e) => setEditingPayment({ ...editingPayment, received_by: Number(e.target.value) })}
+                              >
+                                <option value={0}>Select Receiver</option>
+                                {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                              </select>
+                            </div>
+                          </td>
+                          <td className="px-2 sm:px-4 py-4 w-1/3">
+                            <input
+                              type="text"
+                              placeholder="Payment description..."
+                              className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-blue-600 bg-white"
+                              value={editingPayment.description || ''}
+                              onChange={(e) => setEditingPayment({ ...editingPayment, description: e.target.value })}
+                            />
+                          </td>
+                          <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                            <div className="relative">
+                              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs">₹</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                className="w-full text-xs border border-gray-200 rounded-lg p-2 pl-6 text-center font-bold text-blue-600 focus:border-blue-600 bg-white"
+                                value={editingPayment.amount}
+                                onChange={(e) => setEditingPayment({ ...editingPayment, amount: Number(e.target.value) })}
+                              />
+                            </div>
+                          </td>
+                          <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                            <div className="flex gap-1 justify-center">
+                              <button 
+                                onClick={handleEditPayment}
+                                className="p-1.5 bg-blue-600 text-white rounded hover:bg-blue-700"
+                              >
+                                <Receipt size={14} />
+                              </button>
+                              <button 
+                                onClick={() => setEditingPayment(null)}
+                                className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+
+                      {/* Existing Payments */}
+                      {displayedOrderPayments.length > 0 ? (
+                        displayedOrderPayments.map((p) => (
+                          <tr key={p.id} className="group">
+                            <td className="px-2 sm:px-4 py-4 w-1/4">
+                              <p className="font-bold text-gray-900">{format(new Date(p.date), 'MMM d, yyyy')}</p>
+                              <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider mt-1">By: {p.received_by_name}</p>
+                            </td>
+                            <td className="px-2 sm:px-4 py-4 w-1/3 text-gray-600 italic text-xs">{p.description || '-'}</td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 font-bold text-emerald-600">{formatCurrency(p.amount)}</td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/6">
+                              <div className="flex gap-1 justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button 
+                                  onClick={() => setEditingPayment(p)}
+                                  className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded"
+                                >
+                                  <Receipt size={14} />
+                                </button>
+                                <button 
+                                  onClick={() => handleDeletePayment(p.id)} 
+                                  className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={4} className="px-6 py-10 text-center text-sm text-gray-500">
+                            No payments have been recorded yet.
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -422,43 +967,10 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
             </section>
           </div>
 
-          {/* Details Section */}
-          <section>
-            <div className="flex items-center gap-2 mb-4">
-              <Settings className="w-5 h-5 text-slate-600" />
-              <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Order Settings</h3>
-            </div>
-            <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-6 space-y-6 shadow-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                <div>
-                  <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Order Status</label>
-                  <select 
-                    className="w-full text-sm border border-gray-200 rounded-lg p-2.5 font-bold text-white shadow-sm"
-                    style={{ backgroundColor: statuses.find(s => s.id === order.status_id)?.color || '#9ca3af' }}
-                    value={order.status_id}
-                    onChange={(e) => handleUpdateStatus(Number(e.target.value))}
-                  >
-                    {statuses.map(s => <option key={s.id} value={s.id} style={{ backgroundColor: '#fff', color: '#000' }}>{s.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Design Value</label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">₹</span>
-                    <input type="number" step="0.01" className="w-full text-sm border border-gray-200 rounded-lg p-2.5 pl-7" value={order.design_value || 0} onChange={async (e) => await api.updateOrder(order.id, { design_value: Number(e.target.value) })} />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Due Date</label>
-                  <input type="date" className="w-full text-sm border border-gray-200 rounded-lg p-2.5" value={order.due_date ? order.due_date.split('T')[0] : ''} onChange={async (e) => await api.updateOrder(order.id, { due_date: new Date(e.target.value).toISOString() })} />
-                </div>
-              </div>
-            </div>
-          </section>
         </div>
 
-        <div className="p-6 bg-white border-t border-gray-100 shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
-          <div className="grid grid-cols-3 gap-4 mb-6">
+        <div className="sticky bottom-0 p-6 bg-white border-t border-gray-100 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
             <div className="flex flex-col">
               <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Services</span>
               <span className="text-lg font-bold text-gray-900">{formatCurrency(totalServicesAmount)}</span>
@@ -467,12 +979,25 @@ export function OrderDrawer({ order, onClose, onUpdate, onUpdateOrder }: OrderDr
               <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Paid</span>
               <span className="text-lg font-bold text-emerald-600">{formatCurrency(totalPaymentsAmount)}</span>
             </div>
-            <div className="flex flex-col items-end">
+            <div className="flex flex-col items-end md:items-end">
               <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Balance Due</span>
               <span className={`text-2xl font-black ${balance > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{formatCurrency(balance)}</span>
             </div>
           </div>
-          <button onClick={onClose} className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-2xl font-bold transition-all shadow-lg active:scale-[0.98]">Close Order Details</button>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button 
+              onClick={handleSaveCompleteOrder} 
+              className="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98]"
+            >
+              Save / Update Complete Order
+            </button>
+            <button 
+              onClick={onClose} 
+              className="w-full py-3.5 bg-gray-100 text-gray-700 rounded-2xl font-bold transition-all hover:bg-gray-200 active:scale-[0.98]"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </motion.div>
     </>

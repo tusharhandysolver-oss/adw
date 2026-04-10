@@ -1,169 +1,213 @@
-import React, { useMemo } from 'react';
-import { Order } from '../types';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { format, subDays, isAfter, parseISO } from 'date-fns';
+import React, { useEffect, useMemo, useState } from 'react';
+import { api } from '../services/api';
+import { format } from 'date-fns';
+import { Trash2 } from 'lucide-react';
+import { Pagination } from './Pagination';
 
-interface ReportsScreenProps {
-  orders: Order[];
+interface ReportRow {
+  id: number;
+  client_full_name?: string;
+  client_email?: string;
+  client_phone?: string;
+  organisation?: string;
+  items: string[];
+  amount: number;
+  balance: number;
+  due_date: string;
+  design_value: number;
+  overall_order_status: number;
+  status_name?: string;
+  status_color?: string;
+}
+
+interface StatusCount {
+  status_id: number;
+  status_name: string;
+  status_color: string;
+  count: number;
 }
 
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
 };
 
-export function ReportsScreen({ orders }: ReportsScreenProps) {
-  // 1. Trend Line Chart Data (Orders vs Collections last 30 days)
-  const trendData = useMemo(() => {
-    const thirtyDaysAgo = subDays(new Date(), 30);
-    const dataMap = new Map<string, { date: string, orders: number, collections: number }>();
-    
-    // Initialize last 30 days
-    for (let i = 29; i >= 0; i--) {
-      const d = subDays(new Date(), i);
-      const dateStr = format(d, 'MMM dd');
-      dataMap.set(dateStr, { date: dateStr, orders: 0, collections: 0 });
-    }
+export function ReportsScreen() {
+  const [rows, setRows] = useState<ReportRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [statusCounts, setStatusCounts] = useState<StatusCount[]>([]);
+  const [selectedStatusId, setSelectedStatusId] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-    orders.forEach(order => {
-      const orderDate = parseISO(order.order_date);
-      if (isAfter(orderDate, thirtyDaysAgo)) {
-        const dateStr = format(orderDate, 'MMM dd');
-        if (dataMap.has(dateStr)) {
-          dataMap.get(dateStr)!.orders += order.amount;
-          dataMap.get(dateStr)!.collections += (order.advance || 0);
+  const fetchReport = async (pageNumber = 1) => {
+    setIsLoading(true);
+    try {
+      const statusQuery = selectedStatusId ? `&status_id=${selectedStatusId}` : '';
+      const response = await api.getOverallReport(pageNumber, statusQuery);
+      const data = response.data || response;
+      const normalized = (data || []).map((row: any) => {
+        let items: string[] = [];
+        if (Array.isArray(row.items)) {
+          items = row.items;
+        } else if (typeof row.items === 'string') {
+          items = row.items.includes('||')
+            ? row.items.split('||').filter(Boolean)
+            : row.items.split(',').map((value: string) => value.trim()).filter(Boolean);
+        } else if (Array.isArray(row.services)) {
+          items = row.services;
         }
-      }
-    });
 
-    return Array.from(dataMap.values());
-  }, [orders]);
-
-  // 2. Pie Chart Data (Orders by Status)
-  const statusData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    orders.forEach(order => {
-      const statusName = order.status?.name || 'Unknown';
-      counts[statusName] = (counts[statusName] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, value]) => ({ name, value }));
-  }, [orders]);
-
-  const COLORS = ['#E67E22', '#F39C12', '#F1C40F', '#D35400', '#E74C3C', '#3498DB', '#2ECC71'];
-
-  // 3. Top Items Table
-  const topItems = useMemo(() => {
-    const itemMap = new Map<string, { name: string, count: number, revenue: number }>();
-    orders.forEach(order => {
-      order.items?.forEach(item => {
-        if (!itemMap.has(item.item)) {
-          itemMap.set(item.item, { name: item.item, count: 0, revenue: 0 });
-        }
-        const existing = itemMap.get(item.item)!;
-        existing.count += item.quantity;
-        existing.revenue += item.amount;
+        return {
+          ...row,
+          items,
+          status_name: row.status_name || '',
+          status_color: row.status_color || '#d1d5db'
+        };
       });
-    });
-    return Array.from(itemMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
-  }, [orders]);
+      setRows(normalized);
+      setPage(response.page || pageNumber);
+      setPages(response.pages || 1);
+      setTotal(response.total || (normalized.length || 0));
+      setStatusCounts(response.statusCounts || []);
+    } catch (error) {
+      console.error('Error loading overall report:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchReport(page);
+  }, [page, selectedStatusId]);
+
+  const totalAmount = useMemo(() => rows.reduce((sum, row) => sum + (row.amount || 0), 0), [rows]);
+  const totalBalance = useMemo(() => rows.reduce((sum, row) => sum + (row.balance || 0), 0), [rows]);
+
+  const handleDelete = async (id: number) => {
+    if (!confirm('Are you sure you want to delete this order?')) return;
+    try {
+      await api.deleteOrder(id);
+      fetchReport(page);
+    } catch (error) {
+      console.error('Error deleting order:', error);
+    }
+  };
 
   return (
-    <div className="flex flex-col h-full space-y-6 overflow-y-auto pb-8">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Trend Line Chart */}
-        <div className="bg-white p-6 rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 lg:col-span-2">
-          <h3 className="text-lg font-bold text-gray-900 mb-6">Orders vs. Advance (Last 30 Days)</h3>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trendData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                <defs>
-                  <linearGradient id="colorOrders" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#E67E22" stopOpacity={0.8}/>
-                    <stop offset="95%" stopColor="#E67E22" stopOpacity={0}/>
-                  </linearGradient>
-                  <linearGradient id="colorCollections" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#F39C12" stopOpacity={0.8}/>
-                    <stop offset="95%" stopColor="#F39C12" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#9ca3af' }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#9ca3af' }} tickFormatter={(value) => `₹${value/1000}k`} />
-                <Tooltip 
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 20px -4px rgba(0,0,0,0.1)' }}
-                  formatter={(value: number) => formatCurrency(value)}
-                />
-                <Line type="monotone" dataKey="orders" name="Orders" stroke="#E67E22" strokeWidth={3} dot={false} activeDot={{ r: 6, fill: '#E67E22', stroke: '#fff', strokeWidth: 2 }} />
-                <Line type="monotone" dataKey="collections" name="Advance" stroke="#F39C12" strokeWidth={3} dot={false} activeDot={{ r: 6, fill: '#F39C12', stroke: '#fff', strokeWidth: 2 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+    <div className="flex flex-col h-full space-y-6 overflow-hidden">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">Overall Report</h1>
+          <p className="text-sm text-gray-500">Paginated order report with status filters from master tables.</p>
         </div>
-
-        {/* Pie Chart */}
-        <div className="bg-white p-6 rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex flex-col">
-          <h3 className="text-lg font-bold text-gray-900 mb-2">Orders by Status</h3>
-          <div className="flex-1 min-h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={statusData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={5}
-                  dataKey="value"
-                >
-                  {statusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 20px -4px rgba(0,0,0,0.1)' }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="rounded-2xl bg-slate-50 px-4 py-3 shadow-sm text-sm text-slate-700">
+            Total records: <span className="font-semibold">{total}</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 mt-4">
-            {statusData.map((entry, index) => (
-              <div key={entry.name} className="flex items-center gap-2 text-sm">
-                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-                <span className="text-gray-600 truncate" title={entry.name}>{entry.name}</span>
-                <span className="font-medium text-gray-900 ml-auto">{entry.value}</span>
-              </div>
-            ))}
+          <div className="rounded-2xl bg-slate-50 px-4 py-3 shadow-sm text-sm text-slate-700">
+            Page: <span className="font-semibold">{page} / {pages}</span>
           </div>
         </div>
       </div>
 
-      {/* Top Items Table */}
-      <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 overflow-hidden">
-        <div className="p-6 border-b border-gray-100">
-          <h3 className="text-lg font-bold text-gray-900">Top Items by Revenue</h3>
+      <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => {
+              setSelectedStatusId(null);
+              setPage(1);
+            }}
+            className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${selectedStatusId === null ? 'border-black bg-black text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-black'}`}
+          >
+            All ({total})
+          </button>
+          {statusCounts.map((status) => (
+            <button
+              key={status.status_id}
+              onClick={() => {
+                setSelectedStatusId(selectedStatusId === status.status_id ? null : status.status_id);
+                setPage(1);
+              }}
+              className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${selectedStatusId === status.status_id ? 'border-black bg-black text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-black'}`}
+            >
+              <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: status.status_color || '#6b7280' }} />
+              {status.status_name} ({status.count})
+            </button>
+          ))}
         </div>
-        <table className="w-full text-left border-collapse">
-          <thead className="bg-gray-50/50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-medium">
-            <tr>
-              <th className="px-6 py-4">Item Name</th>
-              <th className="px-6 py-4 text-right">Units Sold</th>
-              <th className="px-6 py-4 text-right">Total Revenue</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {topItems.map((item, index) => (
-              <tr key={index} className="hover:bg-gray-50/50 transition-colors">
-                <td className="px-6 py-4 font-medium text-gray-900">{item.name}</td>
-                <td className="px-6 py-4 text-right text-gray-600">{item.count}</td>
-                <td className="px-6 py-4 text-right font-bold text-brand-orange">{formatCurrency(item.revenue)}</td>
-              </tr>
-            ))}
-            {topItems.length === 0 && (
+      </div>
+
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden flex-1 flex flex-col">
+        <div className="p-4 border-b border-gray-100 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="text-sm text-gray-500">Showing {rows.length} records on this page</p>
+            <p className="text-sm font-semibold text-gray-900">Amount: {formatCurrency(totalAmount)} • Balance: {formatCurrency(totalBalance)}</p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto flex-1">
+          <table className="min-w-full text-left border-collapse">
+            <thead className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
               <tr>
-                <td colSpan={3} className="px-6 py-8 text-center text-gray-500">No item data available.</td>
+                <th className="px-5 py-4">Order ID</th>
+                <th className="px-5 py-4">Organisation</th>
+                <th className="px-5 py-4">Items</th>
+                <th className="px-5 py-4">Amount</th>
+                <th className="px-5 py-4">Balance</th>
+                <th className="px-5 py-4">Due Date</th>
+                <th className="px-5 py-4">Design Value</th>
+                <th className="px-5 py-4">Status</th>
+                <th className="px-5 py-4 text-right">Action</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={9} className="py-10 text-center text-gray-500">Loading data...</td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-10 text-center text-gray-500">No records found.</td>
+                </tr>
+              ) : rows.map((row) => (
+                <tr key={row.id} className="hover:bg-gray-50 transition-colors">
+                  <td className="px-5 py-4 font-medium text-gray-900">#{row.id}</td>
+                  <td className="px-5 py-4 text-sm text-gray-700">{row.client_full_name || row.organisation || 'N/A'}</td>
+                  <td className="px-5 py-4 text-sm text-gray-700">{row.items.length > 0 ? row.items.join(', ') : '—'}</td>
+                  <td className="px-5 py-4 text-sm text-gray-900">{formatCurrency(row.amount)}</td>
+                  <td className="px-5 py-4 text-sm font-semibold text-red-600">{formatCurrency(row.balance)}</td>
+                  <td className="px-5 py-4 text-sm text-gray-700">{row.due_date ? format(new Date(row.due_date), 'dd/MM/yyyy') : 'N/A'}</td>
+                  <td className="px-5 py-4 text-sm text-gray-700">{formatCurrency(row.design_value || 0)}</td>
+                  <td className="px-5 py-4">
+                    <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
+                      style={{ backgroundColor: row.status_color || '#e5e7eb', color: row.status_color ? '#ffffff' : '#374151' }}>
+                      {row.status_name || 'Unknown'}
+                    </span>
+                  </td>
+                  <td className="px-5 py-4 text-right">
+                    <button
+                      onClick={() => handleDelete(row.id)}
+                      className="inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="border-t border-gray-100">
+          <Pagination
+            currentPage={page}
+            totalPages={pages}
+            totalRecords={total}
+            recordsPerPage={15}
+            onPageChange={(newPage) => setPage(newPage)}
+          />
+        </div>
       </div>
     </div>
   );

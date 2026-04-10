@@ -80,6 +80,8 @@ export interface OrderService {
   // UI convenience
   service_details?: Service;
   unit_details?: QuantityUnit;
+  service_name?: string;
+  unit_name?: string;
 }
 
 export interface Order {
@@ -90,13 +92,30 @@ export interface Order {
   advance: number;
   balance: number;
   due_date: string;
+  due_date_time?: string;
   design_value: number; // Float
   status_id: number;
   shop_no: number;
+  stage?: number;
+  assigned_to?: number;
+  completed?: number;
+  completed_at?: string;
+  title?: string;
+  service?: string;
+  description?: string;
+  contact_person?: string;
+  paid?: number;
+  assigned_at?: string;
   items: OrderItem[];
   // For UI convenience, we might want to join these
   client?: Client;
   status?: OrderStatus;
+  assigned_user?: User;
+  client_full_name?: string;
+  client_phone?: string;
+  email?: string;
+  client_name?: string;
+  client_organisation?: string;
 }
 
 export interface Payment {

@@ -1,0 +1,12 @@
+{
+  "name": "ADW - Order & Service Management",
+  "short_name": "ADW",
+  "description": "Professional order and service management system",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#f97316",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "icons": []
+}

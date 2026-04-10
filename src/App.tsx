@@ -4,19 +4,24 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth } from './lib/firebase';
+import { LoginScreen } from './components/LoginScreen';
 import { Sidebar, Screen } from './components/Sidebar';
 import { Header } from './components/Header';
 import { KPIRibbon } from './components/KPIRibbon';
 import { FilterBar } from './components/FilterBar';
 import { OrderTable } from './components/OrderTable';
 import { OrderDrawer } from './components/OrderDrawer';
+import { Pagination } from './components/Pagination';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { PaymentsScreen } from './components/PaymentsScreen';
 import { ClientsScreen } from './components/ClientsScreen';
 import { ReportsScreen } from './components/ReportsScreen';
+import { AllOrdersScreen } from './components/AllOrdersScreen';
 import { ItemsScreen } from './components/ItemsScreen';
 import { Dashboard } from './components/Dashboard';
-import { Order, OrderStatus, Client, Payment } from './types';
+import { Order, OrderService, OrderStatus, Client, Payment } from './types';
 import { AnimatePresence } from 'motion/react';
 import { api } from './services/api';
 import { generateOrderPDF } from './lib/pdfService';
@@ -25,39 +30,107 @@ import { startOfDay, endOfDay, subDays, startOfWeek, endOfWeek, startOfMonth, en
 export type TimeFilter = 'All' | 'Today' | 'Yesterday' | 'This Week' | 'Last Week' | 'This Month' | 'Last Month';
 
 export default function App() {
+  const [user, setUser] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [currentScreen, setCurrentScreen] = useState<Screen>('dashboard');
   const [orders, setOrders] = useState<Order[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [overdueOrders, setOverdueOrders] = useState<Order[]>([]);
+  const [orderPage, setOrderPage] = useState(1);
+  const [orderPages, setOrderPages] = useState(1);
+  const [orderTotal, setOrderTotal] = useState(0);
+  const [emeraldPage, setEmeraldPage] = useState(1);
+  const [emeraldPages, setEmeraldPages] = useState(1);
+  const [emeraldTotal, setEmeraldTotal] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<number[]>([]);
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('All');
   const [dateRange, setDateRange] = useState<{ from: string; to: string }>({ from: '', to: '' });
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [drawerMode, setDrawerMode] = useState<'edit' | 'create'>('edit');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  // Firebase authentication
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
   const fetchData = useCallback(async () => {
     try {
-      const [o, c, s, p] = await Promise.all([
+      const [o, c, s, p, overdue] = await Promise.all([
         api.getOrders(),
         api.getClients(),
         api.getStatuses(),
-        api.getPayments()
+        api.getPayments(),
+        api.getOverdueOrders()
       ]);
-      setOrders(o);
-      setClients(c);
-      setStatuses(s);
-      setPayments(p);
+      setOrders(o.data || o);
+      setClients(c.data || c);
+      setStatuses(s.data || s);
+      setPayments(p.data || p);
+      setOverdueOrders(overdue.data || overdue);
+      setOrderPage(o.page || 1);
+      setOrderPages(o.pages || 1);
+      setOrderTotal(o.total || (o.data ? o.data.length : o.length || 0));
     } catch (error) {
       console.error("Error fetching data:", error);
     }
   }, []);
 
+  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1) => {
+    try {
+      const res = await api.getOrders(shop_no, page);
+      const pageOrders = res.data || res;
+      setOrders(pageOrders);
+      if (shop_no === 2) {
+        setEmeraldPage(page);
+        setEmeraldPages(res.pages || 1);
+        setEmeraldTotal(res.total || (pageOrders.length || 0));
+      } else {
+        setOrderPage(page);
+        setOrderPages(res.pages || 1);
+        setOrderTotal(res.total || (pageOrders.length || 0));
+      }
+    } catch (error) {
+      console.error('Error fetching orders page:', error);
+    }
+  }, []);
+
+  const syncCurrentUser = useCallback(async () => {
+    if (!user) return;
+    const authUser = user as any;
+    try {
+      await api.syncUser({
+        username: authUser.email || authUser.uid || 'anonymous',
+        full_name: authUser.displayName || authUser.email?.split('@')[0] || 'User'
+      });
+    } catch (error) {
+      console.error('Error syncing user:', error);
+    }
+  }, [user]);
+
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (user) {
+      syncCurrentUser();
+      fetchData();
+    }
+  }, [fetchData, user, syncCurrentUser]);
+
+  useEffect(() => {
+    if (!user) return;
+    if (currentScreen === 'orders') {
+      fetchOrdersPage(1, orderPage);
+    } else if (currentScreen === 'shop_emerald') {
+      fetchOrdersPage(2, emeraldPage);
+    }
+  }, [currentScreen, user, fetchOrdersPage, orderPage, emeraldPage]);
 
   const enrichedOrders = useMemo(() => {
     return orders.map(order => ({
@@ -94,7 +167,7 @@ export default function App() {
       }
 
       let matchesTime = true;
-      const orderDate = parseISO(order.order_date);
+      const orderDate = order.order_date ? parseISO(order.order_date) : new Date(0);
       const now = new Date();
 
       if (timeFilter !== 'All') {
@@ -138,12 +211,30 @@ export default function App() {
   }, [enrichedOrders, searchQuery, statusFilter, timeFilter, dateRange, currentScreen]);
 
   const handleEditOrder = (order: Order) => {
+    setDrawerMode('edit');
     setSelectedOrder(order);
+    setIsDrawerOpen(true);
+  };
+
+  const handleCreateOrder = () => {
+    setDrawerMode('create');
+    setSelectedOrder(null);
     setIsDrawerOpen(true);
   };
 
   const handleUpdateOrder = async (updatedOrder: Order) => {
     try {
+      // Sync client data before saving
+      const clientData = clients.find(c => c.id === updatedOrder.client_id);
+      if (clientData) {
+        updatedOrder.client_full_name = clientData.full_name || '';
+        updatedOrder.client_phone = clientData.phone || '';
+        updatedOrder.email = clientData.email || '';
+      }
+
+      // Calculate balance: amount - advance
+      updatedOrder.balance = Math.max(0, (updatedOrder.amount || 0) - (updatedOrder.advance || 0));
+
       await api.updateOrder(updatedOrder.id, updatedOrder);
       fetchData();
     } catch (error) {
@@ -165,9 +256,29 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const handleDownloadPDF = (order: Order) => {
-    generateOrderPDF(order);
-    showToast(`Invoice generated for ${order.id}`);
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      setUser(null);
+      setOrders([]);
+      setClients([]);
+      setStatuses([]);
+      setPayments([]);
+      setOverdueOrders([]);
+    } catch (error) {
+      console.error('Error logging out:', error);
+    }
+  };
+
+  const handleDownloadPDF = async (order: Order) => {
+    try {
+      const orderServices = await api.getOrderServices(order.id);
+      generateOrderPDF(order, orderServices);
+      showToast(`Invoice generated for ${order.id}`);
+    } catch (error) {
+      console.error('Error generating invoice PDF:', error);
+      showToast('Failed to generate invoice PDF.');
+    }
   };
 
   const renderScreen = () => {
@@ -191,13 +302,23 @@ export default function App() {
                 dateRange={dateRange}
                 setDateRange={setDateRange}
                 statuses={statuses}
+                orders={enrichedOrders.filter(o => o.shop_no === shop_no)}
               />
               <div className="flex-1 overflow-auto">
+                <div className="flex items-center justify-end mb-4 sm:hidden">
+                  <button
+                    onClick={handleCreateOrder}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-brand-orange text-white rounded-xl text-sm font-semibold hover:bg-brand-orange-hover transition-colors"
+                  >
+                    <span>New Order</span>
+                  </button>
+                </div>
                 <OrderTable 
                   orders={filteredOrders} 
                   clients={clients}
                   statuses={statuses}
                   onEdit={handleEditOrder} 
+                  onCreate={handleCreateOrder}
                   onDownload={handleDownloadPDF}
                   onSuccess={(msg) => {
                     showToast(msg);
@@ -206,6 +327,15 @@ export default function App() {
                   onRefreshClients={fetchData}
                   shop_no={shop_no}
                 />
+                <div className="px-4 pb-4 sm:px-6">
+                  <Pagination
+                    currentPage={shop_no === 2 ? emeraldPage : orderPage}
+                    totalPages={shop_no === 2 ? emeraldPages : orderPages}
+                    totalRecords={shop_no === 2 ? emeraldTotal : orderTotal}
+                    recordsPerPage={15}
+                    onPageChange={(page) => fetchOrdersPage(shop_no, page)}
+                  />
+                </div>
               </div>
             </div>
           </>
@@ -224,6 +354,8 @@ export default function App() {
         );
       case 'clients':
         return <ClientsScreen onRefresh={fetchData} />;
+      case 'all_orders':
+        return <AllOrdersScreen onDownload={handleDownloadPDF} />;
       case 'reports':
         return <ReportsScreen orders={enrichedOrders} />;
       case 'items':
@@ -237,6 +369,7 @@ export default function App() {
     switch (currentScreen) {
       case 'dashboard': return 'Dashboard';
       case 'orders': return 'Orders';
+      case 'all_orders': return 'All Orders';
       case 'payments': return 'Payments Received';
       case 'clients': return 'Client Directory';
       case 'reports': return 'Executive Summary';
@@ -246,19 +379,33 @@ export default function App() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-gray-50">
+        <div className="text-gray-600">Loading...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen onLoginSuccess={() => setLoading(false)} />;
+  }
+
   return (
     <div className="flex h-screen bg-gray-50/50 overflow-hidden font-sans text-gray-900 selection:bg-brand-orange-light selection:text-brand-orange-hover">
-      <Sidebar currentScreen={currentScreen} setCurrentScreen={setCurrentScreen} />
+      <Sidebar currentScreen={currentScreen} setCurrentScreen={setCurrentScreen} onLogout={handleLogout} />
       <div className="flex-1 flex flex-col overflow-hidden relative">
-        <Header title={getPageTitle()} />
-        <main className="flex-1 overflow-y-auto p-8 space-y-8">
+        <Header title={getPageTitle()} user={user} overdueOrders={overdueOrders} />
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-8 pb-28 md:pb-8">
           {renderScreen()}
         </main>
       </div>
       <AnimatePresence>
-        {isDrawerOpen && selectedOrder && (
+        {isDrawerOpen && (
           <OrderDrawer 
-            order={selectedOrder} 
+            order={selectedOrder || undefined} 
+            mode={drawerMode}
+            shop_no={currentScreen === 'shop_emerald' ? 2 : 1}
             onClose={handleCloseDrawer} 
             onUpdate={(msg) => {
               showToast(msg);

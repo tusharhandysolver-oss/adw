@@ -4,6 +4,7 @@ import { Order } from '../types';
 import { format } from 'date-fns';
 import { AlertCircle, Clock, TrendingUp, Users, ShoppingBag, Wallet, Trophy, Calendar } from 'lucide-react';
 import { motion } from 'motion/react';
+import { Pagination } from './Pagination';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 export const Dashboard: React.FC = () => {
@@ -12,23 +13,24 @@ export const Dashboard: React.FC = () => {
   const [topClients, setTopClients] = useState<any[]>([]);
   const [revenueData, setRevenueData] = useState<any[]>([]);
   const [overdue, setOverdue] = useState<Order[]>([]);
+  const [overduePage, setOverduePage] = useState(1);
+  const [overduePages, setOverduePages] = useState(1);
+  const [overdueTotal, setOverdueTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [statsData, summaryData, topClientsData, revenueChartData, overdueData] = await Promise.all([
+        const [statsData, summaryData, topClientsData, revenueChartData] = await Promise.all([
           api.getDashboardStats(),
           api.getDashboardSummary(),
           api.getTopClients(),
-          api.getRevenueChartData(),
-          api.getOverdueOrders()
+          api.getRevenueChartData()
         ]);
         setStats(statsData);
         setSummary(summaryData);
         setTopClients(topClientsData);
         setRevenueData(revenueChartData);
-        setOverdue(overdueData);
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
       } finally {
@@ -37,6 +39,27 @@ export const Dashboard: React.FC = () => {
     };
     fetchData();
   }, []);
+
+  useEffect(() => {
+    const loadOverdue = async () => {
+      try {
+        const overdueData = await api.getOverdueOrders(overduePage);
+        const isArray = Array.isArray(overdueData);
+        const items = isArray ? (overdueData as Order[]) : (overdueData.data || []);
+        const total = isArray ? overdueData.length : overdueData.total || items.length;
+        const pages = isArray ? Math.max(1, Math.ceil(total / 15)) : overdueData.pages || 1;
+        const pageItems = isArray ? items.slice((overduePage - 1) * 15, overduePage * 15) : items;
+
+        setOverdue(pageItems);
+        setOverduePages(pages);
+        setOverdueTotal(total);
+      } catch (error) {
+        console.error('Error fetching overdue orders:', error);
+      }
+    };
+
+    loadOverdue();
+  }, [overduePage]);
 
   if (loading) {
     return (
@@ -78,18 +101,19 @@ export const Dashboard: React.FC = () => {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 w-full">
         {/* Revenue Chart */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+        <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
               <Calendar className="text-orange-500" size={20} />
               Revenue Trend (Last 6 Months)
             </h3>
           </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueData}>
+          <div className="w-full" style={{ minHeight: '320px', height: '320px', display: 'block', minWidth: 0 }}>
+            {revenueData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                <BarChart data={revenueData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                 <XAxis 
                   dataKey="month" 
@@ -116,6 +140,11 @@ export const Dashboard: React.FC = () => {
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-gray-400">
+                <p>No revenue data available</p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -185,7 +214,7 @@ export const Dashboard: React.FC = () => {
             Overdue Orders
           </h2>
           <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-bold">
-            {overdue.length} Pending
+            {overdueTotal} Pending
           </span>
         </div>
 
@@ -247,6 +276,13 @@ export const Dashboard: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={overduePage}
+            totalPages={overduePages}
+            totalRecords={overdueTotal}
+            recordsPerPage={15}
+            onPageChange={(page) => setOverduePage(page)}
+          />
         </div>
       </section>
     </div>

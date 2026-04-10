@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { DBUser } from '../types';
-import { User, Mail, Calendar, ShieldCheck, RefreshCw } from 'lucide-react';
+import { User } from '../types';
+import { User as UserIcon, Mail, Calendar, ShieldCheck, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 import { EmptyState } from './EmptyState';
 
 export function TeamScreen() {
-  const [users, setUsers] = useState<DBUser[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,7 +92,7 @@ export function TeamScreen() {
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-gray-400 flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5" /> User ID
+                  <UserIcon className="w-3.5 h-3.5" /> User ID
                 </span>
                 <span className="font-mono text-[10px] text-gray-500 bg-gray-50 px-1.5 py-0.5 rounded">
                   {user.id.substring(0, 8)}...

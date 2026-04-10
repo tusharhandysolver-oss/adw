@@ -4,6 +4,7 @@ import { Search, TrendingUp, AlertCircle, Save, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '../lib/utils';
 import { EmptyState } from './EmptyState';
+import { Pagination } from './Pagination';
 import { api } from '../services/api';
 
 interface PaymentsScreenProps {
@@ -20,6 +21,11 @@ const formatCurrency = (amount: number) => {
 export function PaymentsScreen({ orders, payments, clients, onSuccess }: PaymentsScreenProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [users, setUsers] = useState<User[]>([]);
+  const [paymentPage, setPaymentPage] = useState(1);
+  const [paymentPages, setPaymentPages] = useState(1);
+  const [paymentTotal, setPaymentTotal] = useState(0);
+  const [paymentList, setPaymentList] = useState<Payment[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const [quickPayment, setQuickPayment] = useState({
     order: 0,
     amount: 0,
@@ -40,15 +46,35 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
     fetchUsers();
   }, []);
 
+  const fetchPayments = async (page = 1) => {
+    try {
+      setIsLoading(true);
+      const response = await api.getPayments(page);
+      const paymentsData = response.data || response;
+      setPaymentList(paymentsData);
+      setPaymentPage(response.page || page);
+      setPaymentPages(response.pages || 1);
+      setPaymentTotal(response.total || paymentsData.length);
+    } catch (error) {
+      console.error('Error fetching payments:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPayments();
+  }, []);
+
   const filteredPayments = useMemo(() => {
-    return payments.filter(payment => 
+    return paymentList.filter(payment => 
       payment.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       payment.order.toString().includes(searchQuery) ||
       payment.received_by_name?.toLowerCase().includes(searchQuery.toLowerCase())
     );
-  }, [payments, searchQuery]);
+  }, [paymentList, searchQuery]);
 
-  const totalCollections = payments.reduce((sum, p) => sum + p.amount, 0);
+  const totalCollections = paymentList.reduce((sum, p) => sum + p.amount, 0);
   const pendingReceivables = orders.reduce((sum, o) => sum + o.balance, 0);
 
   const handleQuickSave = async () => {
@@ -236,6 +262,15 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
               )}
             </tbody>
           </table>
+          <div className="border-t border-gray-100 px-4 py-4 sm:px-6">
+            <Pagination
+              currentPage={paymentPage}
+              totalPages={paymentPages}
+              totalRecords={paymentTotal}
+              recordsPerPage={15}
+              onPageChange={(page) => fetchPayments(page)}
+            />
+          </div>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import Database from 'better-sqlite3';
+import mysql from 'mysql2/promise';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8,158 +8,187 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const db = new Database('adw.db');
+let db: any;
+
+// MySQL connection pool
+const pool = mysql.createPool({
+  host: 'localhost',
+  user: 'root',
+  password: '',
+  database: 'adw',
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0
+});
 
 // Initialize tables
-db.exec(`
-  CREATE TABLE IF NOT EXISTS mii_clients (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    created_by INTEGER,
-    updated_by INTEGER,
-    email TEXT,
-    phone TEXT,
-    full_name TEXT,
-    organisation TEXT
-  );
+async function initializeDatabase() {
+  const connection = await pool.getConnection();
+  try {
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mii_clients (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        created_by INT,
+        updated_by INT,
+        email VARCHAR(255),
+        phone VARCHAR(20),
+        full_name VARCHAR(255),
+        organisation VARCHAR(255)
+      )
+    `);
 
-  CREATE TABLE IF NOT EXISTS mii_order_statuses (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    color TEXT NOT NULL
-  );
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mii_order_statuses (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        name VARCHAR(100) NOT NULL,
+        color VARCHAR(20) NOT NULL,
+        position INT DEFAULT 0
+      )
+    `);
 
-  CREATE TABLE IF NOT EXISTS mii_orders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    order_date TEXT,
-    client_id INTEGER,
-    amount REAL,
-    advance REAL,
-    balance REAL,
-    due_date TEXT,
-    design_value REAL,
-    status_id INTEGER,
-    shop_no INTEGER DEFAULT 1,
-    items TEXT, -- JSON string
-    FOREIGN KEY (client_id) REFERENCES mii_clients (id),
-    FOREIGN KEY (status_id) REFERENCES mii_order_statuses (id)
-  );
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mii_orders (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        order_date VARCHAR(20),
+        client_id INT,
+        amount DECIMAL(10, 2),
+        advance DECIMAL(10, 2),
+        balance DECIMAL(10, 2),
+        due_date VARCHAR(20),
+        design_value DECIMAL(10, 2),
+        status_id INT,
+        shop_no INT DEFAULT 1,
+        items LONGTEXT,
+        FOREIGN KEY (client_id) REFERENCES mii_clients (id),
+        FOREIGN KEY (status_id) REFERENCES mii_order_statuses (id)
+      )
+    `);
 
-  CREATE TABLE IF NOT EXISTS mii_payments_received (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    created_by INTEGER,
-    updated_by INTEGER,
-    "order" INTEGER,
-    amount REAL,
-    date TEXT,
-    received_by INTEGER,
-    description TEXT,
-    FOREIGN KEY ("order") REFERENCES mii_orders (id)
-  );
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mii_payments_received (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        created_by INT,
+        updated_by INT,
+        \`order\` INT,
+        amount DECIMAL(10, 2),
+        date VARCHAR(20),
+        received_by INT,
+        description TEXT,
+        FOREIGN KEY (\`order\`) REFERENCES mii_orders (id)
+      )
+    `);
 
-  CREATE TABLE IF NOT EXISTS mii_quantity_unit (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL
-  );
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mii_quantity_unit (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        name VARCHAR(50) NOT NULL
+      )
+    `);
 
-  CREATE TABLE IF NOT EXISTS mii_services (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    created_by INTEGER,
-    updated_by INTEGER,
-    name TEXT,
-    rate REAL,
-    unit INTEGER,
-    FOREIGN KEY (unit) REFERENCES mii_quantity_unit (id)
-  );
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mii_services (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        created_by INT,
+        updated_by INT,
+        name VARCHAR(255),
+        rate DECIMAL(10, 2),
+        unit INT,
+        FOREIGN KEY (unit) REFERENCES mii_quantity_unit (id)
+      )
+    `);
 
-  CREATE TABLE IF NOT EXISTS mii_orders_services (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    created_by INTEGER,
-    updated_by INTEGER,
-    orders_id INTEGER,
-    services_id INTEGER,
-    quantity REAL,
-    rate REAL,
-    quantity_unit INTEGER,
-    description TEXT,
-    amount REAL,
-    pricing_type INTEGER,
-    FOREIGN KEY (orders_id) REFERENCES mii_orders (id),
-    FOREIGN KEY (services_id) REFERENCES mii_services (id),
-    FOREIGN KEY (quantity_unit) REFERENCES mii_quantity_unit (id)
-  );
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS mii_orders_services (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        created_by INT,
+        updated_by INT,
+        orders_id INT,
+        services_id INT,
+        quantity DECIMAL(10, 2),
+        rate DECIMAL(10, 2),
+        quantity_unit INT,
+        description TEXT,
+        amount DECIMAL(10, 2),
+        pricing_type INT,
+        FOREIGN KEY (orders_id) REFERENCES mii_orders (id),
+        FOREIGN KEY (services_id) REFERENCES mii_services (id),
+        FOREIGN KEY (quantity_unit) REFERENCES mii_quantity_unit (id)
+      )
+    `);
 
-  CREATE TABLE IF NOT EXISTS user (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT UNIQUE,
-    full_name TEXT
-  );
-`);
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS user (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        username VARCHAR(100) UNIQUE,
+        full_name VARCHAR(255)
+      )
+    `);
 
-// Seed default users if empty
-const userCount = db.prepare('SELECT count(*) as count FROM user').get() as { count: number };
-if (userCount.count === 0) {
-  const insertUser = db.prepare('INSERT INTO user (username, full_name) VALUES (?, ?)');
-  const defaultUsers = [
-    { username: 'admin', full_name: 'Administrator' },
-    { username: 'tushar', full_name: 'Tushar' },
-    { username: 'staff', full_name: 'Staff Member' }
-  ];
-  for (const u of defaultUsers) {
-    insertUser.run(u.username, u.full_name);
-  }
-}
+    // Seed default users
+    const [users]: any = await connection.query('SELECT COUNT(*) as count FROM user');
+    if (users[0].count === 0) {
+      const defaultUsers = [
+        ['admin', 'Administrator'],
+        ['tushar', 'Tushar'],
+        ['staff', 'Staff Member']
+      ];
+      for (const u of defaultUsers) {
+        await connection.query('INSERT INTO user (username, full_name) VALUES (?, ?)', u);
+      }
+    }
 
-// Migration for existing tables to ensure new columns exist
-const migrateTable = (tableName: string, columnDef: string) => {
-  const info = db.prepare(`PRAGMA table_info(${tableName})`).all() as any[];
-  const columnName = columnDef.split(' ')[0];
-  if (!info.some(col => col.name === columnName)) {
-    console.log(`Migrating ${tableName}: Adding ${columnName}`);
-    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnDef}`);
-  }
-};
+    // Seed default statuses
+    const [statuses]: any = await connection.query('SELECT COUNT(*) as count FROM mii_order_statuses');
+    if (statuses[0].count === 0) {
+      const defaultStatuses = [
+        ['Pending', '#6366f1', 1],
+        ['Assigned', '#f59e0b', 2],
+        ['Under Process', '#8b5cf6', 3],
+        ['Work Completed', '#059669', 4],
+        ['Billed', '#3b82f6', 5],
+        ['All Paid', '#10b981', 6],
+        ['On Hold', '#6b7280', 7],
+        ['Cancelled', '#ef4444', 8]
+      ];
+      for (const s of defaultStatuses) {
+        await connection.query('INSERT INTO mii_order_statuses (name, color, position) VALUES (?, ?, ?)', s as any);
+      }
+    }
 
-migrateTable('mii_orders', 'shop_no INTEGER DEFAULT 1');
-migrateTable('mii_orders', 'items TEXT');
-migrateTable('mii_orders', 'advance REAL DEFAULT 0');
-migrateTable('mii_orders', 'balance REAL DEFAULT 0');
-migrateTable('mii_order_statuses', 'position INTEGER DEFAULT 0');
-migrateTable('mii_clients', 'organisation TEXT');
+    // Seed default units
+    const [units]: any = await connection.query('SELECT COUNT(*) as count FROM mii_quantity_unit');
+    if (units[0].count === 0) {
+      const defaultUnits = [['Pcs'], ['Mtr'], ['Sqft'], ['Kg'], ['Ltr'], ['Set'], ['Box']];
+      for (const u of defaultUnits) {
+        await connection.query('INSERT INTO mii_quantity_unit (name) VALUES (?)', u);
+      }
+    }
 
-// Seed default statuses if empty
-const statusCount = db.prepare('SELECT count(*) as count FROM mii_order_statuses').get() as { count: number };
-if (statusCount.count === 0) {
-  const insertStatus = db.prepare('INSERT INTO mii_order_statuses (name, color, position) VALUES (?, ?, ?)');
-  const defaultStatuses = [
-    { name: 'Pending', color: '#6366f1', position: 1 },
-    { name: 'Assigned', color: '#f59e0b', position: 2 },
-    { name: 'Under Process', color: '#8b5cf6', position: 3 },
-    { name: 'Work Completed', color: '#059669', position: 4 },
-    { name: 'Billed', color: '#3b82f6', position: 5 },
-    { name: 'All Paid', color: '#10b981', position: 6 },
-    { name: 'On Hold', color: '#6b7280', position: 7 },
-    { name: 'Cancelled', color: '#ef4444', position: 8 }
-  ];
-  for (const s of defaultStatuses) {
-    insertStatus.run(s.name, s.color, s.position);
-  }
-}
-
-// Seed default units if empty
-const unitCount = db.prepare('SELECT count(*) as count FROM mii_quantity_unit').get() as { count: number };
-if (unitCount.count === 0) {
-  const insertUnit = db.prepare('INSERT INTO mii_quantity_unit (name) VALUES (?)');
-  const defaultUnits = ['Pcs', 'Mtr', 'Sqft', 'Kg', 'Ltr', 'Set', 'Box'];
-  for (const u of defaultUnits) {
-    insertUnit.run(u);
+    console.log('Database initialized successfully');
+    
+    // Add indexes for better performance (skip errors if they already exist)
+    try {
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_orders_order_date ON mii_orders(order_date)');
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_orders_client ON mii_orders(client)');
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_orders_status ON mii_orders(overall_order_status)');
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_orders_shop ON mii_orders(shop_no)');
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_clients_name ON mii_clients(full_name)');
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_services_name ON mii_services(name)');
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_payments_order ON mii_payments_received(`order`)');
+      await connection.query('CREATE INDEX IF NOT EXISTS idx_orders_services_order ON mii_orders_services(orders_id)');
+    } catch (indexErr) {
+      console.log('Indexes already exist or error creating indexes (this is okay)');
+    }
+  } finally {
+    connection.release();
   }
 }
 
@@ -170,330 +199,806 @@ async function startServer() {
 
   const PORT = 3000;
 
-  // API Routes
-  
-  // Clients
-  app.get('/api/clients', (req, res) => {
-    const clients = db.prepare('SELECT * FROM mii_clients ORDER BY full_name').all();
-    res.json(clients);
-  });
+  // Initialize database
+  await initializeDatabase();
 
-  app.post('/api/clients', (req, res) => {
-    const { full_name, phone, organisation, email } = req.body;
-    const info = db.prepare('INSERT INTO mii_clients (full_name, phone, organisation, email) VALUES (?, ?, ?, ?)').run(full_name, phone, organisation, email);
-    res.json({ id: info.lastInsertRowid });
-  });
+  // Helper function to recalculate order totals
+  const recalculateOrderTotals = async (orderId: number) => {
+    const connection = await pool.getConnection();
+    try {
+      const [serviceTotals]: any = await connection.query(
+        'SELECT SUM(rate * quantity) as total FROM mii_orders_services WHERE orders_id = ?',
+        [orderId]
+      );
+      const totalAmount = serviceTotals[0]?.total || 0;
 
-  // Statuses
-  app.get('/api/statuses', (req, res) => {
-    const statuses = db.prepare('SELECT * FROM mii_order_statuses').all();
-    res.json(statuses);
-  });
+      const [paymentTotals]: any = await connection.query(
+        'SELECT SUM(amount) as total FROM mii_payments_received WHERE `order` = ?',
+        [orderId]
+      );
+      const totalPaid = paymentTotals[0]?.total || 0;
 
-  // Units
-  app.get('/api/units', (req, res) => {
-    const units = db.prepare('SELECT * FROM mii_quantity_unit').all();
-    res.json(units);
-  });
+      const balance = totalAmount - totalPaid;
 
-  // Services (Items)
-  app.get('/api/services', (req, res) => {
-    const services = db.prepare('SELECT * FROM mii_services ORDER BY name').all();
-    res.json(services);
-  });
-
-  app.post('/api/services', (req, res) => {
-    const { name, rate, unit } = req.body;
-    const info = db.prepare('INSERT INTO mii_services (name, rate, unit) VALUES (?, ?, ?)').run(name, rate, unit);
-    res.json({ id: info.lastInsertRowid });
-  });
-
-  app.patch('/api/services/:id', (req, res) => {
-    const { id } = req.params;
-    const { name, rate, unit } = req.body;
-    db.prepare('UPDATE mii_services SET name = ?, rate = ?, unit = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(name, rate, unit, id);
-    res.json({ success: true });
-  });
-
-  app.delete('/api/services/:id', (req, res) => {
-    const { id } = req.params;
-    db.prepare('DELETE FROM mii_services WHERE id = ?').run(id);
-    res.json({ success: true });
-  });
-
-  // Order Services (Breakdown)
-  const recalculateOrderTotals = (orderId: number) => {
-    // Total from services: SUM(rate * quantity)
-    const serviceTotals = db.prepare('SELECT SUM(rate * quantity) as total FROM mii_orders_services WHERE orders_id = ?').get(orderId) as { total: number };
-    const totalAmount = serviceTotals.total || 0;
-
-    // Total from payments: SUM(amount)
-    const paymentTotals = db.prepare('SELECT SUM(amount) as total FROM mii_payments_received WHERE "order" = ?').get(orderId) as { total: number };
-    const totalPaid = paymentTotals.total || 0;
-
-    const balance = totalAmount - totalPaid;
-
-    db.prepare('UPDATE mii_orders SET amount = ?, advance = ?, balance = ? WHERE id = ?').run(totalAmount, totalPaid, balance, orderId);
+      await connection.query(
+        'UPDATE mii_orders SET amount = ?, advance = ?, balance = ? WHERE id = ?',
+        [totalAmount, totalPaid, balance, orderId]
+      );
+    } finally {
+      connection.release();
+    }
   };
 
-  app.get('/api/orders/:orderId/services', (req, res) => {
-    const { orderId } = req.params;
-    const services = db.prepare(`
-      SELECT os.*, s.name as service_name, u.name as unit_name
-      FROM mii_orders_services os
-      LEFT JOIN mii_services s ON os.services_id = s.id
-      LEFT JOIN mii_quantity_unit u ON os.quantity_unit = u.id
-      WHERE os.orders_id = ?
-    `).all(orderId);
-    res.json(services);
+  // Clients endpoints
+  app.get('/api/clients', async (req, res) => {
+    try {
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 15;
+      const offset = (page - 1) * limit;
+      
+      const connection = await pool.getConnection();
+      const [clients]: any = await connection.query(
+        'SELECT * FROM mii_clients ORDER BY full_name LIMIT ? OFFSET ?',
+        [limit, offset]
+      );
+      const [countResult]: any = await connection.query('SELECT COUNT(*) as total FROM mii_clients');
+      connection.release();
+      
+      res.json({
+        data: clients,
+        total: countResult[0].total,
+        page,
+        limit,
+        pages: Math.ceil(countResult[0].total / limit)
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
-  app.post('/api/orders/:orderId/services', (req, res) => {
-    const { orderId } = req.params;
-    const { services_id, quantity, rate, quantity_unit, description, amount, pricing_type } = req.body;
-    
-    let finalRate = parseFloat(rate || 0);
-    let finalAmount = parseFloat(amount || 0);
-    const qty = parseFloat(quantity || 0);
-
-    const serviceMaster = db.prepare('SELECT rate, unit FROM mii_services WHERE id = ?').get(services_id) as any;
-
-    // Unit Sync: If unit provided but empty in master, update master
-    if (quantity_unit && serviceMaster && !serviceMaster.unit) {
-      db.prepare('UPDATE mii_services SET unit = ? WHERE id = ?').run(quantity_unit, services_id);
+  app.post('/api/clients', async (req, res) => {
+    try {
+      const { full_name, phone, organisation, email } = req.body;
+      const connection = await pool.getConnection();
+      const [result]: any = await connection.query(
+        'INSERT INTO mii_clients (full_name, phone, organisation, email, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())',
+        [full_name, phone, organisation, email]
+      );
+      connection.release();
+      res.json({ id: result.insertId });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
+  });
 
-    // Rate Sync: If rate provided but empty in master, update master
-    if (finalRate > 0 && serviceMaster && !serviceMaster.rate) {
-      db.prepare('UPDATE mii_services SET rate = ? WHERE id = ?').run(finalRate, services_id);
+  // Statuses endpoints
+  app.get('/api/statuses', async (req, res) => {
+    try {
+      const connection = await pool.getConnection();
+      const [statuses]: any = await connection.query('SELECT * FROM mii_order_statuses ORDER BY position');
+      connection.release();
+      res.json(statuses);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
+  });
 
-    if (parseInt(pricing_type) === 1) { // Flat Amount
-      if (!finalRate && serviceMaster?.rate) {
-        finalRate = serviceMaster.rate;
+  // Units endpoints
+  app.get('/api/units', async (req, res) => {
+    try {
+      const connection = await pool.getConnection();
+      const [units]: any = await connection.query('SELECT * FROM mii_quantity_unit');
+      connection.release();
+      res.json(units);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Services endpoints
+  app.get('/api/services', async (req, res) => {
+    try {
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 15;
+      const offset = (page - 1) * limit;
+      
+      const connection = await pool.getConnection();
+      const [services]: any = await connection.query(
+        'SELECT * FROM mii_services ORDER BY name LIMIT ? OFFSET ?',
+        [limit, offset]
+      );
+      const [countResult]: any = await connection.query('SELECT COUNT(*) as total FROM mii_services');
+      connection.release();
+      
+      res.json({
+        data: services,
+        total: countResult[0].total,
+        page,
+        limit,
+        pages: Math.ceil(countResult[0].total / limit)
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/services', async (req, res) => {
+    try {
+      const { name, rate, unit } = req.body;
+      const connection = await pool.getConnection();
+      const [result]: any = await connection.query(
+        'INSERT INTO mii_services (name, rate, unit) VALUES (?, ?, ?)',
+        [name, rate, unit]
+      );
+      connection.release();
+      res.json({ id: result.insertId });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.patch('/api/services/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { name, rate, unit } = req.body;
+      const connection = await pool.getConnection();
+      await connection.query(
+        'UPDATE mii_services SET name = ?, rate = ?, unit = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [name, rate, unit, id]
+      );
+      connection.release();
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/services/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const connection = await pool.getConnection();
+      await connection.query('DELETE FROM mii_services WHERE id = ?', [id]);
+      connection.release();
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Order Services endpoints
+  app.get('/api/orders/:orderId/services', async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const connection = await pool.getConnection();
+      const [services]: any = await connection.query(`
+        SELECT os.id, os.orders_id, os.services_id, os.quantity, os.rate, os.quantity_unit, os.description, os.amount, os.pricing_type,
+               s.name as service_name, u.name as unit_name
+        FROM mii_orders_services os
+        LEFT JOIN mii_services s ON os.services_id = s.id
+        LEFT JOIN mii_quantity_unit u ON os.quantity_unit = u.id
+        WHERE os.orders_id = ?
+      `, [orderId]);
+      connection.release();
+      res.json(services);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/orders/:orderId/services', async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const { services_id, quantity, rate, quantity_unit, description, amount, pricing_type } = req.body;
+      
+      let finalRate = parseFloat(rate || 0);
+      let finalAmount = parseFloat(amount || 0);
+      const qty = parseFloat(quantity || 0);
+
+      const connection = await pool.getConnection();
+      const [serviceMaster]: any = await connection.query(
+        'SELECT rate, unit FROM mii_services WHERE id = ?',
+        [services_id]
+      );
+
+      // Unit Sync
+      if (quantity_unit && serviceMaster[0] && !serviceMaster[0].unit) {
+        await connection.query('UPDATE mii_services SET unit = ? WHERE id = ?', [quantity_unit, services_id]);
       }
-      if (!finalAmount && finalRate && qty) {
-        finalAmount = Math.round(finalRate * qty * 100) / 100;
+
+      // Rate Sync
+      if (finalRate > 0 && serviceMaster[0] && !serviceMaster[0].rate) {
+        await connection.query('UPDATE mii_services SET rate = ? WHERE id = ?', [finalRate, services_id]);
       }
-    } else if (parseInt(pricing_type) === 2) { // Service Based
-      if (!finalRate && finalAmount && qty) {
-        finalRate = Math.round((finalAmount / qty) * 100) / 100;
+
+      if (parseInt(pricing_type) === 1) { // Flat Amount
+        if (!finalRate && serviceMaster[0]?.rate) {
+          finalRate = serviceMaster[0].rate;
+        }
+        if (!finalAmount && finalRate && qty) {
+          finalAmount = Math.round(finalRate * qty * 100) / 100;
+        }
+      } else if (parseInt(pricing_type) === 2) { // Service Based
+        if (!finalRate && finalAmount && qty) {
+          finalRate = Math.round((finalAmount / qty) * 100) / 100;
+        }
+        if (!finalAmount && finalRate && qty) {
+          finalAmount = Math.round(finalRate * qty * 100) / 100;
+        }
       }
-      if (!finalAmount && finalRate && qty) {
-        finalAmount = Math.round(finalRate * qty * 100) / 100;
+
+      finalRate = Math.max(0, finalRate);
+      finalAmount = Math.max(0, finalAmount);
+
+      const [result]: any = await connection.query(`
+        INSERT INTO mii_orders_services (orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `, [orderId, services_id, qty, finalRate, quantity_unit, description, finalAmount, pricing_type]);
+      
+      connection.release();
+      
+      await recalculateOrderTotals(Number(orderId));
+
+      res.json({ id: result.insertId, rate: finalRate, amount: finalAmount });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/orders/services/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const connection = await pool.getConnection();
+      const [service]: any = await connection.query('SELECT orders_id FROM mii_orders_services WHERE id = ?', [id]);
+      
+      if (service[0]) {
+        await connection.query('DELETE FROM mii_orders_services WHERE id = ?', [id]);
+        connection.release();
+        await recalculateOrderTotals(service[0].orders_id);
+      } else {
+        connection.release();
       }
+      
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
-
-    finalRate = Math.max(0, finalRate);
-    finalAmount = Math.max(0, finalAmount);
-
-    const info = db.prepare(`
-      INSERT INTO mii_orders_services (orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(orderId, services_id, qty, finalRate, quantity_unit, description, finalAmount, pricing_type);
-    
-    recalculateOrderTotals(Number(orderId));
-
-    res.json({ id: info.lastInsertRowid, rate: finalRate, amount: finalAmount });
   });
 
-  app.delete('/api/orders/services/:id', (req, res) => {
-    const { id } = req.params;
-    const service = db.prepare('SELECT orders_id FROM mii_orders_services WHERE id = ?').get(id) as { orders_id: number };
-    if (service) {
-      db.prepare('DELETE FROM mii_orders_services WHERE id = ?').run(id);
-      recalculateOrderTotals(service.orders_id);
+  // Orders endpoints
+  app.get('/api/orders', async (req, res) => {
+    try {
+      const { shop_no } = req.query;
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 15;
+      const offset = (page - 1) * limit;
+      
+      const connection = await pool.getConnection();
+      
+      let countQuery = 'SELECT COUNT(*) as total FROM mii_orders o';
+      let dataQuery = 'SELECT o.*, c.full_name as client_name FROM mii_orders o LEFT JOIN mii_clients c ON o.client = c.id';
+      const params = [];
+      
+      if (shop_no) {
+        countQuery += ' WHERE o.shop_no = ?';
+        dataQuery += ' WHERE o.shop_no = ?';
+        params.push(shop_no);
+      }
+      
+      dataQuery += ' ORDER BY o.order_date DESC LIMIT ? OFFSET ?';
+      params.push(limit, offset);
+      
+      const [orders]: any = await connection.query(dataQuery, params);
+      const [countResult]: any = await connection.query(countQuery, shop_no ? [shop_no] : []);
+      connection.release();
+      
+      const parsedOrders = orders.map((o: any) => ({
+        ...o,
+        client_id: o.client,
+        status_id: o.overall_order_status || o.status,
+        items: []
+      }));
+      
+      res.json({
+        data: parsedOrders,
+        total: countResult[0].total,
+        page,
+        limit,
+        pages: Math.ceil(countResult[0].total / limit)
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
-    res.json({ success: true });
   });
 
-  // Orders
-  app.get('/api/orders', (req, res) => {
-    const { shop_no } = req.query;
-    let query = 'SELECT * FROM mii_orders';
-    const params = [];
-    if (shop_no) {
-      query += ' WHERE shop_no = ?';
-      params.push(shop_no);
+  app.get('/api/orders/all', async (req, res) => {
+    try {
+      const isAll = req.query.all === 'true';
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 15;
+      const offset = (page - 1) * limit;
+      const connection = await pool.getConnection();
+
+      const [countResult]: any = await connection.query('SELECT COUNT(*) as total FROM mii_orders');
+      const total = countResult[0]?.total || 0;
+
+      const query = 'SELECT o.*, c.full_name as client_name FROM mii_orders o LEFT JOIN mii_clients c ON o.client = c.id ORDER BY o.order_date DESC';
+      const [orders]: any = isAll
+        ? await connection.query(query)
+        : await connection.query(`${query} LIMIT ? OFFSET ?`, [limit, offset]);
+
+      connection.release();
+      const parsedOrders = orders.map((o: any) => ({
+        ...o,
+        client_id: o.client,
+        status_id: o.overall_order_status || o.status,
+        items: []
+      }));
+
+      if (isAll) {
+        return res.json({ data: parsedOrders, total, page: 1, limit: total, pages: 1 });
+      }
+
+      res.json({
+        data: parsedOrders,
+        total,
+        page,
+        limit,
+        pages: Math.ceil(total / limit)
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
-    query += ' ORDER BY order_date DESC';
-    const orders = db.prepare(query).all(...params);
-    // Parse items JSON
-    const parsedOrders = orders.map((o: any) => ({
-      ...o,
-      items: JSON.parse(o.items || '[]')
-    }));
-    res.json(parsedOrders);
   });
 
-  app.post('/api/orders', (req, res) => {
-    const { order_date, client_id, amount, advance, due_date, design_value, status_id, items, shop_no } = req.body;
-    const balance = (amount || 0) - (advance || 0);
-    const info = db.prepare(`
-      INSERT INTO mii_orders (order_date, client_id, amount, advance, balance, due_date, design_value, status_id, items, shop_no)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(order_date, client_id, amount, advance, balance, due_date, design_value, status_id, JSON.stringify(items || []), shop_no || 1);
-    res.json({ id: info.lastInsertRowid });
-  });
-
-  app.patch('/api/orders/:id', (req, res) => {
-    const { id } = req.params;
-    const updates = { ...req.body };
-    
-    // Recalculate balance if amount or advance changes
-    if (updates.amount !== undefined || updates.advance !== undefined) {
-      const current = db.prepare('SELECT amount, advance FROM mii_orders WHERE id = ?').get(id) as any;
-      const newAmount = updates.amount !== undefined ? updates.amount : current.amount;
-      const newAdvance = updates.advance !== undefined ? updates.advance : current.advance;
-      updates.balance = (newAmount || 0) - (newAdvance || 0);
+  app.post('/api/orders', async (req, res) => {
+    try {
+      const { order_date, client_id, amount, advance, due_date, design_value, status_id, shop_no } = req.body;
+      const balance = (amount || 0) - (advance || 0);
+      
+      const connection = await pool.getConnection();
+      const [result]: any = await connection.query(`
+        INSERT INTO mii_orders (order_date, client, amount, advance, balance, due_date, design_value, overall_order_status, shop_no)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [order_date, client_id, amount, advance, balance, due_date, design_value, status_id, shop_no || 1]);
+      
+      connection.release();
+      res.json({ id: result.insertId });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
-
-    const keys = Object.keys(updates);
-    if (keys.length === 0) return res.json({ success: true });
-
-    const setClause = keys.map(k => `${k} = ?`).join(', ');
-    const values = keys.map(k => k === 'items' ? JSON.stringify(updates[k]) : updates[k]);
-
-    db.prepare(`UPDATE mii_orders SET ${setClause} WHERE id = ?`).run(...values, id);
-    res.json({ success: true });
   });
 
-  // Payments
-  app.get('/api/payments', (req, res) => {
-    const payments = db.prepare('SELECT p.*, u.full_name as received_by_name FROM mii_payments_received p LEFT JOIN user u ON p.received_by = u.id ORDER BY p.date DESC').all();
-    res.json(payments);
-  });
+  app.patch('/api/orders/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = { ...req.body };
+      
+      // Map client_id to client, status_id to overall_order_status
+      if (updates.client_id !== undefined) {
+        updates.client = updates.client_id;
+        delete updates.client_id;
+      }
+      if (updates.status_id !== undefined) {
+        updates.overall_order_status = updates.status_id;
+        delete updates.status_id;
+      }
+      
+      const connection = await pool.getConnection();
+      
+      if (updates.amount !== undefined || updates.advance !== undefined) {
+        const [current]: any = await connection.query('SELECT amount, advance FROM mii_orders WHERE id = ?', [id]);
+        if (current[0]) {
+          const newAmount = updates.amount !== undefined ? updates.amount : current[0].amount;
+          const newAdvance = updates.advance !== undefined ? updates.advance : current[0].advance;
+          updates.balance = (newAmount || 0) - (newAdvance || 0);
+        }
+      }
 
-  app.get('/api/orders/:orderId/payments', (req, res) => {
-    const { orderId } = req.params;
-    const payments = db.prepare('SELECT p.*, u.full_name as received_by_name FROM mii_payments_received p LEFT JOIN user u ON p.received_by = u.id WHERE p."order" = ? ORDER BY p.date DESC').all(orderId);
-    res.json(payments);
-  });
+      const keys = Object.keys(updates);
+      if (keys.length === 0) {
+        connection.release();
+        return res.json({ success: true });
+      }
 
-  app.post('/api/payments', (req, res) => {
-    const { order, amount, date, received_by, description } = req.body;
-    const info = db.prepare(`
-      INSERT INTO mii_payments_received ("order", amount, date, received_by, description)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(order, amount, date, received_by, description);
-    
-    recalculateOrderTotals(Number(order));
-    
-    res.json({ id: info.lastInsertRowid });
-  });
+      const setClause = keys.map(k => `${k} = ?`).join(', ');
+      const values = keys.map(k => k === 'items' ? JSON.stringify(updates[k]) : updates[k]);
 
-  app.delete('/api/payments/:id', (req, res) => {
-    const { id } = req.params;
-    const payment = db.prepare('SELECT "order", amount FROM mii_payments_received WHERE id = ?').get(id) as { order: number, amount: number };
-    if (payment) {
-      db.prepare('DELETE FROM mii_payments_received WHERE id = ?').run(id);
-      recalculateOrderTotals(payment.order);
+      await connection.query(`UPDATE mii_orders SET ${setClause} WHERE id = ?`, [...values, id]);
+      
+      connection.release();
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
-    res.json({ success: true });
   });
 
-  // Users
-  app.get('/api/users', (req, res) => {
-    const users = db.prepare('SELECT * FROM user').all();
-    res.json(users);
+  app.delete('/api/orders/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const connection = await pool.getConnection();
+      await connection.query('DELETE FROM mii_orders_services WHERE orders_id = ?', [id]);
+      await connection.query('DELETE FROM mii_payments_received WHERE `order` = ?', [id]);
+      await connection.query('DELETE FROM mii_orders WHERE id = ?', [id]);
+      connection.release();
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/reports/overall', async (req, res) => {
+    try {
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 15;
+      const offset = (page - 1) * limit;
+      const selectedStatusId = parseInt(req.query.status_id as string) || null;
+      const connection = await pool.getConnection();
+
+      const countParams: any[] = [];
+      let filterClause = 'WHERE o.overall_order_status IS NOT NULL AND o.overall_order_status NOT IN (1)';
+      if (selectedStatusId) {
+        filterClause += ' AND o.overall_order_status = ?';
+        countParams.push(selectedStatusId);
+      }
+
+      const [countResult]: any = await connection.query(
+        `SELECT COUNT(DISTINCT o.id) AS total FROM mii_orders o ${filterClause}`,
+        countParams
+      );
+
+      const [rows]: any = await connection.query(
+        `
+        SELECT 
+          o.id,
+          o.created_at,
+          o.updated_at,
+          o.created_by,
+          o.updated_by,
+          o.client AS client_id,
+          c.full_name AS client_full_name,
+          c.email AS client_email,
+          c.phone AS client_phone,
+          c.organisation,
+          o.completed,
+          o.stage,
+          o.due_date_time,
+          o.status,
+          o.assigned_to,
+          o.service,
+          o.amount,
+          o.title,
+          o.due_date,
+          o.description,
+          o.quantity,
+          o.rate,
+          o.design_value,
+          o.contact_person,
+          o.order_date,
+          o.paid,
+          o.completed_at,
+          o.assigned_at,
+          o.advance,
+          o.balance,
+          o.email,
+          o.overall_order_status,
+          st.name AS status_name,
+          st.color AS status_color,
+          GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR '||') AS items
+        FROM mii_orders o
+        LEFT JOIN mii_clients c ON c.id = o.client
+        LEFT JOIN mii_orders_services os ON os.orders_id = o.id
+        LEFT JOIN mii_services s ON s.id = os.services_id
+        LEFT JOIN mii_order_statuses st ON st.id = o.overall_order_status
+        ${filterClause}
+        GROUP BY o.id
+        ORDER BY o.overall_order_status DESC, o.due_date ASC
+        LIMIT ? OFFSET ?
+      `,
+        [...countParams, limit, offset]
+      );
+
+      const [statusCounts]: any = await connection.query(
+        `SELECT st.id AS status_id, st.name AS status_name, st.color AS status_color, COUNT(*) AS count
+         FROM mii_orders o
+         LEFT JOIN mii_order_statuses st ON st.id = o.overall_order_status
+         WHERE o.overall_order_status IS NOT NULL AND o.overall_order_status NOT IN (1)
+         GROUP BY st.id
+         ORDER BY count DESC`
+      );
+
+      connection.release();
+
+      const parsed = rows.map((row: any) => ({
+        ...row,
+        items: row.items ? String(row.items).split('||').filter(Boolean) : [],
+        status_name: row.status_name || '',
+        status_color: row.status_color || ''
+      }));
+
+      const total = countResult[0]?.total || 0;
+      res.json({ data: parsed, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), statusCounts });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Payments endpoints
+  app.get('/api/payments', async (req, res) => {
+    try {
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 15;
+      const offset = (page - 1) * limit;
+      
+      const connection = await pool.getConnection();
+      const [payments]: any = await connection.query(`
+        SELECT p.*, u.full_name as received_by_name 
+        FROM mii_payments_received p 
+        LEFT JOIN user u ON p.received_by = u.id 
+        ORDER BY p.date DESC
+        LIMIT ? OFFSET ?
+      `, [limit, offset]);
+      
+      const [countResult]: any = await connection.query('SELECT COUNT(*) as total FROM mii_payments_received');
+      connection.release();
+      
+      res.json({
+        data: payments,
+        total: countResult[0].total,
+        page,
+        limit,
+        pages: Math.ceil(countResult[0].total / limit)
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/orders/:orderId/payments', async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const connection = await pool.getConnection();
+      const [payments]: any = await connection.query(`
+        SELECT p.*, u.full_name as received_by_name 
+        FROM mii_payments_received p 
+        LEFT JOIN user u ON p.received_by = u.id 
+        WHERE p.\`order\` = ? 
+        ORDER BY p.date DESC
+      `, [orderId]);
+      connection.release();
+      res.json(payments);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/payments', async (req, res) => {
+    try {
+      const { order, amount, date, received_by, description } = req.body;
+      const connection = await pool.getConnection();
+      const [result]: any = await connection.query(`
+        INSERT INTO mii_payments_received (\`order\`, amount, date, received_by, description)
+        VALUES (?, ?, ?, ?, ?)
+      `, [order, amount, date, received_by, description]);
+      
+      connection.release();
+      
+      await recalculateOrderTotals(Number(order));
+      
+      res.json({ id: result.insertId });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/payments/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const connection = await pool.getConnection();
+      const [payment]: any = await connection.query('SELECT `order`, amount FROM mii_payments_received WHERE id = ?', [id]);
+      
+      if (payment[0]) {
+        await connection.query('DELETE FROM mii_payments_received WHERE id = ?', [id]);
+        connection.release();
+        await recalculateOrderTotals(payment[0].order);
+      } else {
+        connection.release();
+      }
+      
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Users endpoints
+  app.get('/api/users', async (req, res) => {
+    try {
+      const connection = await pool.getConnection();
+      const [users]: any = await connection.query('SELECT * FROM user');
+      connection.release();
+      res.json(users);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/users/sync', async (req, res) => {
+    try {
+      const { username, full_name } = req.body;
+      if (!username) {
+        return res.status(400).json({ error: 'username is required' });
+      }
+
+      const connection = await pool.getConnection();
+      const [existing]: any = await connection.query('SELECT * FROM user WHERE username = ?', [username]);
+      
+      if (existing[0]) {
+        await connection.query('UPDATE user SET full_name = ? WHERE username = ?', [full_name, username]);
+        connection.release();
+        return res.json({ success: true, id: existing[0].id });
+      }
+
+      const [result]: any = await connection.query('INSERT INTO user (username, full_name) VALUES (?, ?)', [username, full_name || username]);
+      connection.release();
+      res.json({ success: true, id: result.insertId });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Dashboard Stats
-  app.get('/api/dashboard/stats', (req, res) => {
-    const stats = db.prepare(`
-      SELECT 
-        s.id,
-        s.name,
-        s.color,
-        COUNT(o.id) as order_count,
-        SUM(COALESCE(o.amount, 0)) as total_amount
-      FROM mii_order_statuses s
-      LEFT JOIN mii_orders o ON o.status_id = s.id
-      GROUP BY s.id
-      ORDER BY s.position ASC, s.id ASC
-    `).all();
-    res.json(stats);
+  app.get('/api/dashboard/stats', async (req, res) => {
+    try {
+      const connection = await pool.getConnection();
+      const [stats]: any = await connection.query(`
+        SELECT 
+          s.id,
+          s.name,
+          s.color,
+          s.position,
+          COUNT(o.id) as order_count,
+          SUM(COALESCE(o.amount, 0)) as total_amount
+        FROM mii_order_statuses s
+        LEFT JOIN mii_orders o ON o.overall_order_status = s.id
+        GROUP BY s.id, s.name, s.color, s.position
+        ORDER BY s.position ASC, s.id ASC
+      `);
+      connection.release();
+      res.json(stats);
+    } catch (err: any) {
+      console.error('Dashboard stats error:', err);
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Dashboard Summary
-  app.get('/api/dashboard/summary', (req, res) => {
-    const summary = db.prepare(`
-      SELECT 
-        (SELECT SUM(amount) FROM mii_payments_received) as total_revenue,
-        (SELECT SUM(balance) FROM mii_orders) as total_pending,
-        (SELECT COUNT(*) FROM mii_orders) as total_orders,
-        (SELECT COUNT(*) FROM mii_clients) as total_clients
-    `).get();
-    res.json(summary);
+  app.get('/api/dashboard/summary', async (req, res) => {
+    try {
+      const connection = await pool.getConnection();
+      const [summary]: any = await connection.query(`
+        SELECT 
+          (SELECT SUM(amount) FROM mii_payments_received) as total_revenue,
+          (SELECT SUM(balance) FROM mii_orders) as total_pending,
+          (SELECT COUNT(*) FROM mii_orders) as total_orders,
+          (SELECT COUNT(*) FROM mii_clients) as total_clients
+      `);
+      connection.release();
+      res.json(summary[0]);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Top Clients
-  app.get('/api/dashboard/top-clients', (req, res) => {
-    const topClients = db.prepare(`
-      SELECT 
-        c.id,
-        c.full_name,
-        c.organisation,
-        COUNT(o.id) as order_count,
-        SUM(o.amount) as total_spent
-      FROM mii_clients c
-      JOIN mii_orders o ON o.client_id = c.id
-      GROUP BY c.id
-      ORDER BY total_spent DESC
-      LIMIT 5
-    `).all();
-    res.json(topClients);
+  app.get('/api/dashboard/top-clients', async (req, res) => {
+    try {
+      const connection = await pool.getConnection();
+      const [topClients]: any = await connection.query(`
+        SELECT 
+          c.id,
+          c.full_name,
+          c.organisation,
+          COUNT(o.id) as order_count,
+          COALESCE(SUM(o.amount), 0) as total_spent
+        FROM mii_clients c
+        LEFT JOIN mii_orders o ON o.client = c.id
+        GROUP BY c.id, c.full_name, c.organisation
+        HAVING COUNT(o.id) > 0
+        ORDER BY total_spent DESC
+        LIMIT 5
+      `);
+      connection.release();
+      res.json(topClients || []);
+    } catch (err: any) {
+      console.error('Top clients error:', err);
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Revenue Chart (Last 6 months)
-  app.get('/api/dashboard/revenue-chart', (req, res) => {
-    const chartData = db.prepare(`
-      WITH RECURSIVE months(m) AS (
-        SELECT date('now', 'start of month', '-5 months')
-        UNION ALL
-        SELECT date(m, '+1 month') FROM months WHERE m < date('now', 'start of month')
-      )
-      SELECT 
-        strftime('%b %Y', m) as month,
-        COALESCE((SELECT SUM(amount) FROM mii_payments_received WHERE strftime('%Y-%m', date) = strftime('%Y-%m', m)), 0) as revenue
-      FROM months
-    `).all();
-    res.json(chartData);
+  app.get('/api/dashboard/revenue-chart', async (req, res) => {
+    try {
+      const connection = await pool.getConnection();
+      const [chartData]: any = await connection.query(`
+        WITH RECURSIVE months AS (
+          SELECT DATE_SUB(DATE(NOW()), INTERVAL 5 MONTH) as m
+          UNION ALL
+          SELECT DATE_ADD(m, INTERVAL 1 MONTH) FROM months WHERE m < DATE(NOW())
+        )
+        SELECT 
+          DATE_FORMAT(m, '%b %Y') as month,
+          COALESCE((SELECT SUM(amount) FROM mii_payments_received WHERE DATE_FORMAT(date, '%Y-%m') = DATE_FORMAT(m, '%Y-%m')), 0) as revenue
+        FROM months
+      `);
+      connection.release();
+      res.json(chartData);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Overdue Orders
-  app.get('/api/dashboard/overdue', (req, res) => {
-    const overdue = db.prepare(`
-      SELECT 
-        o.*,
-        c.full_name as client_name,
-        c.organisation as client_organisation
-      FROM mii_orders o
-      LEFT JOIN mii_clients c ON o.client_id = c.id
-      WHERE o.status_id NOT IN (1, 2) -- Assuming 1 and 2 are 'Completed' or 'Paid' statuses
-        AND o.due_date IS NOT NULL 
-        AND o.due_date < date('now')
-      ORDER BY o.due_date ASC
-    `).all();
-    
-    const parsedOverdue = overdue.map((o: any) => ({
-      ...o,
-      items: JSON.parse(o.items || '[]')
-    }));
-    res.json(parsedOverdue);
+  app.get('/api/dashboard/overdue', async (req, res) => {
+    try {
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 15;
+      const offset = (page - 1) * limit;
+      const connection = await pool.getConnection();
+
+      const [countResult]: any = await connection.query(`
+        SELECT COUNT(*) as total
+        FROM mii_orders o
+        WHERE (o.overall_order_status NOT IN (6) OR o.overall_order_status IS NULL)
+          AND o.due_date IS NOT NULL
+          AND o.due_date < DATE(NOW())
+      `);
+
+      const [overdue]: any = await connection.query(`
+        SELECT 
+          o.id,
+          o.order_date,
+          o.client,
+          o.amount,
+          o.advance,
+          o.balance,
+          o.due_date,
+          o.design_value,
+          o.overall_order_status,
+          o.shop_no,
+          c.full_name as client_name,
+          c.organisation as client_organisation,
+          c.phone,
+          c.email
+        FROM mii_orders o
+        LEFT JOIN mii_clients c ON o.client = c.id
+        WHERE (o.overall_order_status NOT IN (6) OR o.overall_order_status IS NULL)
+          AND o.due_date IS NOT NULL 
+          AND o.due_date < DATE(NOW())
+        ORDER BY o.due_date ASC
+        LIMIT ? OFFSET ?
+      `, [limit, offset]);
+      connection.release();
+      
+      const parsedOverdue = overdue.map((o: any) => ({
+        ...o,
+        client_id: o.client,
+        status_id: o.overall_order_status,
+        items: []
+      }));
+      const total = countResult[0]?.total || 0;
+      res.json({ data: parsedOverdue, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) });
+    } catch (err: any) {
+      console.error('Overdue orders error:', err);
+      res.status(500).json({ error: err.message });
+    }
   });
 
-  app.post('/api/payments', (req, res) => {
-    const { order, amount, date, received_by, description } = req.body;
-    const info = db.prepare(`
-      INSERT INTO mii_payments_received ("order", amount, date, received_by, description)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(order, amount, date, received_by, description);
-    
-    // Update order balance
-    db.prepare('UPDATE mii_orders SET advance = advance + ?, balance = balance - ? WHERE id = ?').run(amount, amount, order);
-    
-    res.json({ id: info.lastInsertRowid });
+  // Serve static files
+  app.use(express.static(path.join(__dirname, 'public')));
+  
+  // Favicon endpoint
+  app.get('/favicon.ico', (req, res) => {
+    res.status(204).send(); // No content
   });
 
   // Vite middleware for development

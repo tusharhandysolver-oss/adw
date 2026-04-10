@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Search, Edit2, Check, Plus, Trash2, X } from 'lucide-react';
 import { EmptyState } from './EmptyState';
+import { Pagination } from './Pagination';
 import { Service, QuantityUnit } from '../types';
 import { api } from '../services/api';
 import { motion, AnimatePresence } from 'motion/react';
@@ -15,6 +16,10 @@ export function ItemsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editItem, setEditItem] = useState<Partial<Service>>({});
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
   
   const [newItem, setNewItem] = useState<Partial<Service>>({
     name: '',
@@ -22,16 +27,24 @@ export function ItemsScreen() {
     unit: 1
   });
 
-  const fetchData = async () => {
+  const fetchData = async (page = 1) => {
     try {
-      const [s, u] = await Promise.all([api.getServices(), api.getUnits()]);
-      setItems(s);
-      setUnits(u);
-      if (u.length > 0 && !newItem.unit) {
-        setNewItem(prev => ({ ...prev, unit: u[0].id }));
+      setIsLoading(true);
+      const [s, u] = await Promise.all([api.getServices(page), api.getUnits()]);
+      const services = s.data || s;
+      const unitsData = u.data || u;
+      setItems(services);
+      setUnits(unitsData);
+      setCurrentPage(s.page || page);
+      setTotalPages(s.pages || 1);
+      setTotalRecords(s.total || services.length);
+      if (unitsData.length > 0 && !newItem.unit) {
+        setNewItem(prev => ({ ...prev, unit: unitsData[0].id }));
       }
     } catch (error) {
       console.error("Error fetching data:", error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -41,7 +54,7 @@ export function ItemsScreen() {
 
   const filteredItems = useMemo(() => {
     return items.filter(item => 
-      item.name.toLowerCase().includes(searchQuery.toLowerCase())
+      (item.name || '').toLowerCase().includes(searchQuery.toLowerCase())
     );
   }, [items, searchQuery]);
 
@@ -242,6 +255,15 @@ export function ItemsScreen() {
               No items found. Add your first item using the row above.
             </div>
           )}
+        </div>
+        <div className="border-t border-gray-100 px-4 py-4 sm:px-6">
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalRecords={totalRecords}
+            recordsPerPage={15}
+            onPageChange={(page) => fetchData(page)}
+          />
         </div>
       </div>
     </div>
