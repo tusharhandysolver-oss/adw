@@ -11,8 +11,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 export const supabase = createClient(
-  supabaseUrl || 'https://placeholder.supabase.co', 
-  supabaseAnonKey || 'missing-key'
+  supabaseUrl || '', 
+  supabaseAnonKey || ''
 );
 
 // compatibility exports to replace Firebase logic

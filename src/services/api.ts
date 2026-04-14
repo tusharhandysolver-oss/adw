@@ -1,6 +1,8 @@
 import { Client, Order, OrderStatus, OrderService, Payment, QuantityUnit, Service, User } from '../types';
 
-const API_BASE = '/api';
+// In production, if the API is hosted elsewhere, replace with that URL.
+// Otherwise, '/api' assumes the API is hosted on the same domain.
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export const api = {
   // Clients
