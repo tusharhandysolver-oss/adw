@@ -10,7 +10,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Force loading .env from the absolute directory of the server file
-dotenv.config({ path: path.resolve(__dirname, '.env') });
+// Only load from .env file if we are in a local development environment
+if (process.env.NODE_ENV !== 'production') {
+  dotenv.config({ path: path.resolve(__dirname, '.env') });
+}
 
 console.log("🔍 DEBUG: Checking Environment Variables...");
 console.log("URL:", process.env.SUPABASE_URL || "MISSING (Check your .env file)");
