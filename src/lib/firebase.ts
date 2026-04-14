@@ -6,15 +6,15 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 if (!supabaseUrl || !supabaseAnonKey) {
   console.error(
     "❌ Supabase credentials missing! Check your .env file and restart the dev server.\n" +
-    "Expected: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY"
+    `Expected: VITE_SUPABASE_URL (Found: ${!!supabaseUrl}) and VITE_SUPABASE_ANON_KEY (Found: ${!!supabaseAnonKey})`
   );
 }
 
-// If the URL is missing, we use a nullish value to ensure the app handles the error 
-// gracefully rather than attempting to fetch from a non-existent placeholder domain.
+// We use a fallback that clearly indicates a configuration error in the network tab
+// while preventing the SDK from crashing the entire app initialization.
 export const supabase = createClient(
-  supabaseUrl || 'https://placeholder.supabase.co', 
-  supabaseAnonKey || 'placeholder-key'
+  supabaseUrl || 'https://config-error-missing-url.supabase.co', 
+  supabaseAnonKey || 'config-error-missing-key'
 );
 
 // compatibility exports to replace Firebase logic
