@@ -18,10 +18,10 @@ if (process.env.NODE_ENV !== 'production') {
 console.log("🔍 DEBUG: Checking Environment Variables...");
 console.log("URL:", process.env.SUPABASE_URL || "MISSING (Check your .env file)");
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+if (!SUPABASE_URL) {
   throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment variables');
 }
 

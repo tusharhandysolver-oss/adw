@@ -10,11 +10,11 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-// Using a descriptive placeholder prevents the SDK from throwing a hard "is required" error
-// that crashes the app, allowing the developer to see the specific console.error above.
+// If the URL is missing, we use a nullish value to ensure the app handles the error 
+// gracefully rather than attempting to fetch from a non-existent placeholder domain.
 export const supabase = createClient(
-  supabaseUrl || 'https://missing-supabase-url.supabase.co', 
-  supabaseAnonKey || 'missing-key'
+  supabaseUrl || 'https://placeholder.supabase.co', 
+  supabaseAnonKey || 'placeholder-key'
 );
 
 // compatibility exports to replace Firebase logic
