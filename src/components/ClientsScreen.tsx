@@ -19,8 +19,9 @@ export function ClientsScreen() {
   const fetchData = async (page = 1) => {
     try {
       setLoading(true);
-      const response = await api.getClients('', page);
-      setClients(response.data || response);
+      const response = await api.getClients('', page, false); // Explicitly fetch paginated data
+      const data = Array.isArray(response.data) ? response.data : (Array.isArray(response) ? response : []);
+      setClients(data);
       setTotalPages(response.pages || 1);
       setTotalRecords(response.total || 0);
       setCurrentPage(page);

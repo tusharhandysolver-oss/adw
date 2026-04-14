@@ -6,9 +6,14 @@ import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Force loading .env from the absolute directory of the server file
+dotenv.config({ path: path.resolve(__dirname, '.env') });
+
+console.log("🔍 DEBUG: Checking Environment Variables...");
+console.log("URL:", process.env.SUPABASE_URL || "MISSING (Check your .env file)");
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -18,6 +23,32 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 }
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+// --- Connection Test ---
+supabase.from('mii_order_status').select('id', { count: 'exact', head: true }).then(({ error, count }) => {
+  if (error) {
+    console.error('❌ Supabase Connection Error:', error.message);
+  } else {
+    console.log(`✅ Supabase Connected Successfully! URL: ${SUPABASE_URL.substring(0, 20)}...`);
+    if (count === 0) {
+      console.warn('⚠️ Warning: mii_order_status table is empty. UI might not display correctly.');
+    } else {
+      console.log(`📊 Found ${count} status records in the database.`);
+    }
+  }
+});
+
+// Add a similar check for mii_payments_received
+supabase.from('mii_payments_received').select('id', { count: 'exact', head: true }).then(({ error, count }) => {
+  if (error) {
+    console.error('❌ Supabase Connection Error (mii_payments_received):', error.message);
+  } else {
+    console.log(`📊 Found ${count} payments records in the database.`);
+  }
+});
+
+
+
 const PAGE_LIMIT = 15;
 
 async function startServer() {
@@ -39,7 +70,7 @@ async function startServer() {
     const { data: paymentRows, error: paymentError } = await supabase
       .from('mii_payments_received')
       .select('amount')
-      .eq('order', orderId);
+      .eq('order_id', orderId);
     if (paymentError) throw paymentError;
 
     const totalPaid = (paymentRows || []).reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
@@ -123,6 +154,7 @@ async function startServer() {
       const { data, error, count } = await request;
       if (error) throw error;
 
+      console.log(`✅ Fetched ${data?.length || 0} clients.`);
       res.json({
         data: data || [],
         total: count ?? (data?.length || 0),
@@ -131,6 +163,7 @@ async function startServer() {
         pages: isAll ? 1 : Math.ceil((count ?? 0) / limit)
       });
     } catch (err: any) {
+      console.error('🔥 GET /api/clients Error:', err.message);
       res.status(500).json({ error: err.message });
     }
   });
@@ -138,7 +171,7 @@ async function startServer() {
   app.post('/api/clients', async (req, res) => {
     try {
       const { full_name, phone, organisation, email } = req.body;
-      const { data, error } = await supabase.from('mii_clients').insert([{ full_name, phone, organisation, email }]);
+      const { data, error } = await supabase.from('mii_clients').insert([{ full_name, phone, organisation, email }]).select();
       if (error) throw error;
       const insertedData = data ?? [];
       const insertedId = Array.isArray(insertedData) && insertedData.length ? (insertedData as any[])[0]?.id ?? null : null;
@@ -150,10 +183,11 @@ async function startServer() {
 
   app.get('/api/statuses', async (req, res) => {
     try {
-      const { data, error } = await supabase.from('mii_order_statuses').select('*').order('position');
+      const { data, error } = await supabase.from('mii_order_status').select('*').order('position');
       if (error) throw error;
       res.json(data || []);
     } catch (err: any) {
+      console.error('🔥 GET /api/statuses Error:', err.message);
       res.status(500).json({ error: err.message });
     }
   });
@@ -164,6 +198,7 @@ async function startServer() {
       if (error) throw error;
       res.json(data || []);
     } catch (err: any) {
+      console.error('🔥 GET /api/units Error:', err.message);
       res.status(500).json({ error: err.message });
     }
   });
@@ -202,7 +237,7 @@ async function startServer() {
   app.post('/api/services', async (req, res) => {
     try {
       const { name, rate, unit } = req.body;
-      const { data, error } = await supabase.from('mii_services').insert([{ name, rate, unit }]);
+      const { data, error } = await supabase.from('mii_services').insert([{ name, rate, unit }]).select();
       if (error) throw error;
       const insertedData = data ?? [];
       const insertedId = Array.isArray(insertedData) && insertedData.length ? (insertedData as any[])[0]?.id ?? null : null;
@@ -240,14 +275,14 @@ async function startServer() {
       const { orderId } = req.params;
       const { data, error } = await supabase
         .from('mii_orders_services')
-        .select('id, orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type, mii_services(name), mii_quantity_unit(name)')
+        .select('id, orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type, service:mii_services!services_id(name), unit:mii_quantity_unit!quantity_unit(name)')
         .eq('orders_id', Number(orderId));
       if (error) throw error;
 
       const services = (data || []).map((row: any) => ({
         ...row,
-        service_name: row.mii_services?.name || '',
-        unit_name: row.mii_quantity_unit?.name || ''
+        service_name: row.service?.name || '',
+        unit_name: row.unit?.name || ''
       }));
       res.json(services);
     } catch (err: any) {
@@ -280,7 +315,7 @@ async function startServer() {
           amount: finalAmount,
           pricing_type: Number(pricing_type)
         }
-      ]);
+      ]).select();
       if (error) throw error;
 
       await recalculateOrderTotals(Number(orderId));
@@ -361,7 +396,7 @@ async function startServer() {
       let countRequest = supabase.from('mii_orders').select('id', { count: 'exact', head: true });
       let dataRequest = supabase
         .from('mii_orders')
-        .select('*, mii_clients(id,full_name)')
+        .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)')
         .order('order_date', { ascending: false });
 
       if (shop_no) {
@@ -374,13 +409,22 @@ async function startServer() {
         dataRequest.range(offset, offset + limit - 1)
       ] as any);
       if (countError) throw countError;
+      
+      // Debugging: Terminal mein check karein ki data aa bhi raha hai ya nahi
+      if (!data || data.length === 0) {
+        console.log(`⚠️ Shop #${shop_no || 'All'}: No orders found in mii_orders table.`);
+      }
+
       if (dataError) throw dataError;
 
       const parsedOrders = (data || []).map((o: any) => ({
         ...o,
         client_id: o.client,
-        client_name: o.mii_clients?.full_name || '',
+        client_name: o.client_data?.full_name || 'N/A',
         status_id: o.overall_order_status,
+        status_name: o.status_data?.name || 'Pending',
+        client: o.client_data,
+        status: o.status_data,
         items: []
       }));
 
@@ -389,7 +433,7 @@ async function startServer() {
         total: count ?? 0,
         page,
         limit,
-        pages: Math.ceil((count ?? 0) / limit)
+        pages: Math.max(1, Math.ceil((count ?? 0) / limit))
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -408,7 +452,7 @@ async function startServer() {
 
       let request = supabase
         .from('mii_orders')
-        .select('*, mii_clients(id,full_name)')
+        .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)')
         .order('order_date', { ascending: false });
       if (!isAll) {
         request = request.range(offset, offset + limit - 1);
@@ -420,8 +464,11 @@ async function startServer() {
       const parsedOrders = (data || []).map((o: any) => ({
         ...o,
         client_id: o.client,
-        client_name: o.mii_clients?.full_name || '',
+        client_name: o.client_data?.full_name || '',
         status_id: o.overall_order_status,
+        status_name: o.status_data?.name || '',
+        client: o.client_data,
+        status: o.status_data,
         items: []
       }));
 
@@ -453,7 +500,7 @@ async function startServer() {
           overall_order_status: status_id,
           shop_no: shop_no || 1
         }
-      ]);
+      ]).select();
       if (error) throw error;
       const insertedData = data ?? [];
       const insertedId = Array.isArray(insertedData) && insertedData.length ? (insertedData as any[])[0]?.id ?? null : null;
@@ -502,7 +549,7 @@ async function startServer() {
       const { id } = req.params;
       const [{ error: deleteServicesError }, { error: deletePaymentsError }, { error: deleteOrderError }] = await Promise.all([
         supabase.from('mii_orders_services').delete().eq('orders_id', Number(id)),
-        supabase.from('mii_payments_received').delete().eq('order', Number(id)),
+        supabase.from('mii_payments_received').delete().eq('order_id', Number(id)),
         supabase.from('mii_orders').delete().eq('id', Number(id))
       ] as any);
       if (deleteServicesError || deletePaymentsError || deleteOrderError) {
@@ -523,16 +570,11 @@ async function startServer() {
 
       let countRequest = supabase
         .from('mii_orders')
-        .select('id', { count: 'exact', head: true })
-        .neq('overall_order_status', 1)
-        .not('overall_order_status', 'is', null);
+        .select('id', { count: 'exact', head: true });
+        
       let dataRequest = supabase
         .from('mii_orders')
-        .select('*, mii_clients(id,full_name,email,phone,organisation), mii_order_statuses(name,color)')
-        .neq('overall_order_status', 1)
-        .not('overall_order_status', 'is', null)
-        .order('overall_order_status', { ascending: false })
-        .order('due_date', { ascending: true });
+        .select('*, client_data:mii_clients(id,full_name,email,phone,organisation), status_data:mii_order_status(id,name,color)');
 
       if (selectedStatusId) {
         countRequest = countRequest.eq('overall_order_status', selectedStatusId);
@@ -540,44 +582,44 @@ async function startServer() {
       }
 
       const [{ count, error: countError }, { data: orders, error: ordersError }] = await Promise.all([
-        countRequest,
-        dataRequest.range(offset, offset + limit - 1)
+        countRequest as any,
+        dataRequest
+          .order('overall_order_status', { ascending: false })
+          .order('due_date', { ascending: true })
+          .range(offset, offset + limit - 1) as any
       ] as any);
       if (countError) throw countError;
       if (ordersError) throw ordersError;
 
       const orderIds = (orders || []).map((order: any) => order.id).filter(Boolean);
-      const { data: serviceRows, error: serviceError } = await supabase
+      const { data: serviceRows, error: serviceError } = await (orderIds.length > 0 ? supabase
         .from('mii_orders_services')
-        .select('orders_id, mii_services(name)')
-        .in('orders_id', orderIds);
+        .select('orders_id, service:mii_services(name)')
+        .in('orders_id', orderIds) : Promise.resolve({ data: [], error: null }));
       if (serviceError) throw serviceError;
 
       const itemsByOrder: Record<number, string[]> = {};
       (serviceRows || []).forEach((row: any) => {
         const orderId = row.orders_id;
         itemsByOrder[orderId] = itemsByOrder[orderId] || [];
-        if (row.mii_services?.name) {
-          itemsByOrder[orderId].push(row.mii_services.name);
+        if (row.service && (row.service as any).name) {
+          itemsByOrder[orderId].push((row.service as any).name);
         }
       });
 
       const { data: statuses, error: statusesError } = await supabase
-        .from('mii_order_statuses')
+        .from('mii_order_status')
         .select('id,name,color')
         .order('position');
       if (statusesError) throw statusesError;
 
       const statusCounts = await Promise.all(
         (statuses || [])
-          .filter((status: any) => status.id !== 1)
           .map(async (status: any) => {
             const { count: statusCount, error: statusError } = await supabase
               .from('mii_orders')
               .select('id', { count: 'exact', head: true })
-              .eq('overall_order_status', status.id)
-              .neq('overall_order_status', 1)
-              .not('overall_order_status', 'is', null);
+              .eq('overall_order_status', status.id);
             if (statusError) throw statusError;
             return {
               status_id: status.id,
@@ -591,12 +633,14 @@ async function startServer() {
       const parsed = (orders || []).map((row: any) => ({
         ...row,
         items: itemsByOrder[row.id] || [],
-        client_full_name: row.mii_clients?.full_name || '',
-        client_email: row.mii_clients?.email || '',
-        client_phone: row.mii_clients?.phone || '',
-        organisation: row.mii_clients?.organisation || '',
-        status_name: row.mii_order_statuses?.name || '',
-        status_color: row.mii_order_statuses?.color || ''
+        client_full_name: row.client_data?.full_name || '',
+        client_email: row.client_data?.email || '',
+        client_phone: row.client_data?.phone || '',
+        organisation: row.client_data?.organisation || '',
+        status_name: row.status_data?.name || '',
+        status_color: row.status_data?.color || '',
+        client: row.client_data,
+        status: row.status_data
       }));
 
       res.json({
@@ -622,7 +666,7 @@ async function startServer() {
         supabase.from('mii_payments_received').select('id', { count: 'exact', head: true }),
         supabase
           .from('mii_payments_received')
-          .select('*, user(full_name)')
+          .select('*, receiver:mii_users!received_by(full_name)')
           .order('date', { ascending: false })
           .range(offset, offset + limit - 1)
       ] as any);
@@ -631,7 +675,7 @@ async function startServer() {
 
       const normalizedPayments = (payments || []).map((payment: any) => ({
         ...payment,
-        received_by_name: payment.user?.full_name || ''
+        received_by_name: payment.receiver?.full_name || 'System'
       }));
 
       res.json({
@@ -651,14 +695,14 @@ async function startServer() {
       const { orderId } = req.params;
       const { data, error } = await supabase
         .from('mii_payments_received')
-        .select('*, user(full_name)')
-        .eq('order', Number(orderId))
+        .select('*, receiver:mii_users!received_by(full_name)')
+        .eq('order_id', Number(orderId))
         .order('date', { ascending: false });
       if (error) throw error;
 
       const payments = (data || []).map((payment: any) => ({
         ...payment,
-        received_by_name: payment.user?.full_name || ''
+        received_by_name: payment.receiver?.full_name || 'System'
       }));
       res.json(payments);
     } catch (err: any) {
@@ -668,13 +712,13 @@ async function startServer() {
 
   app.post('/api/payments', async (req, res) => {
     try {
-      const { order, amount, date, received_by, description } = req.body;
+      const { order_id, amount, date, received_by, description } = req.body;
       const { data, error } = await supabase.from('mii_payments_received').insert([
-        { order, amount, date, received_by, description }
-      ]);
+        { order_id, amount, date, received_by, description }
+      ]).select();
       if (error) throw error;
 
-      await recalculateOrderTotals(Number(order));
+      await recalculateOrderTotals(Number(order_id));
       const insertedData = data ?? [];
       const insertedId = Array.isArray(insertedData) && insertedData.length ? (insertedData as any[])[0]?.id ?? null : null;
       res.json({ id: insertedId });
@@ -688,7 +732,7 @@ async function startServer() {
       const { id } = req.params;
       const { data: payment, error: paymentError } = await supabase
         .from('mii_payments_received')
-        .select('order')
+        .select('order_id')
         .eq('id', Number(id))
         .single();
       if (paymentError) throw paymentError;
@@ -696,7 +740,7 @@ async function startServer() {
       const { error } = await supabase.from('mii_payments_received').delete().eq('id', Number(id));
       if (error) throw error;
 
-      await recalculateOrderTotals(Number(payment.order));
+      await recalculateOrderTotals(Number(payment.order_id));
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -705,10 +749,12 @@ async function startServer() {
 
   app.get('/api/users', async (req, res) => {
     try {
-      const { data, error } = await supabase.from('user').select('*');
+      const { data, error } = await supabase.from('mii_users').select('*');
       if (error) throw error;
+      console.log(`✅ Fetched ${data?.length || 0} users.`);
       res.json(data || []);
     } catch (err: any) {
+      console.error('🔥 GET /api/users Error:', err.message);
       res.status(500).json({ error: err.message });
     }
   });
@@ -721,19 +767,19 @@ async function startServer() {
       }
 
       const { data: existing, error: existingError } = await supabase
-        .from('user')
+        .from('mii_users')
         .select('*')
         .eq('username', username)
         .single();
       if (existingError && existingError.code !== 'PGRST116') throw existingError;
 
       if (existing) {
-        const { error: updateError } = await supabase.from('user').update({ full_name }).eq('username', username);
+        const { error: updateError } = await supabase.from('mii_users').update({ full_name }).eq('username', username);
         if (updateError) throw updateError;
         return res.json({ success: true, id: existing.id });
       }
 
-      const { data, error } = await supabase.from('user').insert([{ username, full_name: full_name || username }]);
+      const { data, error } = await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]).select();
       if (error) throw error;
       const insertedData = data ?? [];
       const insertedId = Array.isArray(insertedData) && insertedData.length ? (insertedData as any[])[0]?.id ?? null : null;
@@ -746,7 +792,7 @@ async function startServer() {
   app.get('/api/dashboard/stats', async (req, res) => {
     try {
       const { data: statuses, error: statusesError } = await supabase
-        .from('mii_order_statuses')
+        .from('mii_order_status')
         .select('id,name,color,position')
         .order('position', { ascending: true });
       if (statusesError) throw statusesError;
@@ -775,19 +821,19 @@ async function startServer() {
 
   app.get('/api/dashboard/summary', async (req, res) => {
     try {
-      const [{ data: payments, error: paymentError }, { data: orders, error: orderError }, { data: clients, error: clientError }] = await Promise.all([
+      const [payRes, orderRes, clientRes] = await Promise.all([
         supabase.from('mii_payments_received').select('amount'),
         supabase.from('mii_orders').select('balance'),
-        supabase.from('mii_clients').select('id', { count: 'exact', head: true })
-      ] as any);
-      if (paymentError) throw paymentError;
-      if (orderError) throw orderError;
-      if (clientError) throw clientError;
+        supabase.from('mii_clients').select('id', { count: 'exact' })
+      ]);
+      if (payRes.error) throw payRes.error;
+      if (orderRes.error) throw orderRes.error;
+      if (clientRes.error) throw clientRes.error;
 
-      const total_revenue = (payments || []).reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0);
-      const total_pending = (orders || []).reduce((sum: number, order: any) => sum + Number(order.balance || 0), 0);
-      const total_orders = (orders || []).length;
-      const total_clients = clients?.length ?? 0;
+      const total_revenue = (payRes.data || []).reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+      const total_pending = (orderRes.data || []).reduce((sum: number, o: any) => sum + Number(o.balance || 0), 0);
+      const total_orders = (orderRes.data || []).length;
+      const total_clients = clientRes.count || 0;
 
       res.json({ total_revenue, total_pending, total_orders, total_clients });
     } catch (err: any) {
@@ -882,7 +928,7 @@ async function startServer() {
           .not('overall_order_status', 'eq', 6),
         supabase
           .from('mii_orders')
-          .select('*, mii_clients(id,full_name,organisation,phone,email)')
+          .select('*, client_data:mii_clients(id,full_name,organisation,phone,email), status_data:mii_order_status(id,name,color)')
           .lt('due_date', today)
           .not('overall_order_status', 'eq', 6)
           .order('due_date', { ascending: true })
@@ -895,11 +941,12 @@ async function startServer() {
         ...o,
         client_id: o.client,
         status_id: o.overall_order_status,
-        client_name: o.mii_clients?.full_name || '',
-        client_organisation: o.mii_clients?.organisation || '',
-        client_phone: o.mii_clients?.phone || '',
-        client_email: o.mii_clients?.email || '',
-        items: []
+        client_name: o.client_data?.full_name || '',
+        client_organisation: o.client_data?.organisation || '',
+        client_phone: o.client_data?.phone || '',
+        client_email: o.client_data?.email || '',
+        status: o.status_data,
+        client: o.client_data
       }));
 
       res.json({
@@ -934,7 +981,8 @@ async function startServer() {
   }
 
   app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-    console.error(err.stack);
+    console.error('🔥 SERVER ERROR:', err);
+    console.error('🔥 Server Error Details:', err.message || err);
     res.status(500).json({ error: err.message || 'Internal Server Error' });
   });
 

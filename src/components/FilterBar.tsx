@@ -40,14 +40,14 @@ export function FilterBar({
   };
 
   const getStatusCount = (statusId: number) => {
-    return orders.filter(o => o.status_id === statusId).length;
+    return Array.isArray(orders) ? orders.filter(o => o.status_id === statusId).length : 0;
   };
 
   return (
     <section className="space-y-6 rounded-[32px] border border-slate-200/80 bg-white/95 p-5 shadow-[0_30px_60px_-40px_rgba(15,23,42,0.18)] backdrop-blur-xl">
       <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
         <div className="flex flex-wrap items-center gap-3">
-          {statuses.map(status => (
+          {Array.isArray(statuses) && statuses.map(status => (
             <button
               key={status.id}
               onClick={() => toggleStatus(status.id)}

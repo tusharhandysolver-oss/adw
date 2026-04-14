@@ -4,8 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { auth } from './lib/firebase';
+import { auth, onAuthStateChanged, signOut } from './lib/firebase';
 import { LoginScreen } from './components/LoginScreen';
 import { Sidebar, Screen } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -64,18 +63,30 @@ export default function App() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [o, c, s, p, overdue] = await Promise.all([
+      const results = await Promise.allSettled([
         api.getOrders(),
         api.getClients(),
         api.getStatuses(),
         api.getPayments(),
         api.getOverdueOrders()
       ]);
-      setOrders(o.data || o);
-      setClients(c.data || c);
-      setStatuses(s);
-      setPayments(p.data || p);
-      setOverdueOrders(overdue.data || overdue);
+
+      const getValue = (index: number) => {
+        const res = results[index];
+        return res.status === 'fulfilled' ? res.value : { data: [], total: 0 };
+      };
+
+      const o = getValue(0);
+      const c = getValue(1);
+      const s = getValue(2);
+      const p = getValue(3);
+      const overdue = getValue(4);
+
+      setOrders(Array.isArray(o.data) ? o.data : (Array.isArray(o) ? o : []));
+      setClients(Array.isArray(c.data) ? c.data : (Array.isArray(c) ? c : []));
+      setStatuses(Array.isArray(s) ? s : []);
+      setPayments(Array.isArray(p.data) ? p.data : (Array.isArray(p) ? p : []));
+      setOverdueOrders(Array.isArray(overdue.data) ? overdue.data : (Array.isArray(overdue) ? overdue : []));
       setOrderPage(o.page || 1);
       setOrderPages(o.pages || 1);
       setOrderTotal(o.total || (o.data ? o.data.length : o.length || 0));
@@ -133,17 +144,19 @@ export default function App() {
   }, [currentScreen, user, fetchOrdersPage, orderPage, emeraldPage]);
 
   const enrichedOrders = useMemo(() => {
-    return orders.map(order => ({
+    if (!Array.isArray(orders)) return [];
+    return (orders as Order[]).map((order: Order) => ({
       ...order,
-      client: clients.find(c => c.id === order.client_id),
-      status: statuses.find(s => s.id === order.status_id)
+      client: order.client || clients.find(c => c.id === (order.client_id || (order as any).client)),
+      status: order.status || order.overall_order_status || statuses.find(s => s.id === (order.status_id || (order as any).overall_order_status))
     }));
   }, [orders, clients, statuses]);
-
+ 
   const enrichedPayments = useMemo(() => {
-    return payments.map(payment => ({
+    if (!Array.isArray(payments)) return [];
+    return (payments as Payment[]).map((payment: Payment) => ({
       ...payment,
-      order_details: orders.find(o => o.id === payment.order),
+      order_details: orders.find(o => o.id === payment.order_id),
       client: clients.find(c => c.id === payment.client_id)
     }));
   }, [payments, orders, clients]);
@@ -157,13 +170,17 @@ export default function App() {
         client?.organisation?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         client?.phone.includes(searchQuery);
       
-      const matchesStatus = statusFilter.length === 0 || statusFilter.includes(order.status_id);
+      const matchesStatus = statusFilter.length === 0 || (order.status_id && statusFilter.includes(Number(order.status_id)));
 
       let matchesShop = true;
       if (currentScreen === 'orders') {
-        matchesShop = order.shop_no === 1;
+        // Agar shop_no missing hai toh usey Shop 1 hi maanein
+        const sNo = order.shop_no ? Number(order.shop_no) : 1;
+        matchesShop = sNo === 1;
       } else if (currentScreen === 'shop_emerald') {
-        matchesShop = order.shop_no === 2;
+        matchesShop = Number(order.shop_no) === 2;
+      } else if (currentScreen === 'all_orders') {
+        matchesShop = true;
       }
 
       let matchesTime = true;

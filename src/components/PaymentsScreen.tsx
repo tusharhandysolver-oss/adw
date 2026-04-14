@@ -27,8 +27,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
   const [paymentList, setPaymentList] = useState<Payment[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [quickPayment, setQuickPayment] = useState({
-    order: 0,
-    amount: 0,
+    order_id: 0, // Changed to order_id
     date: format(new Date(), 'yyyy-MM-dd'),
     received_by: 0,
     description: ''
@@ -37,8 +36,9 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
 
   useEffect(() => {
     const fetchUsers = async () => {
-      const u = await api.getUsers();
-      setUsers(u);
+      const u = await api.getUsers(); // This might return an error object if the API fails
+      const userData = Array.isArray(u) ? u : [];
+      setUsers(userData);
       if (u.length > 0 && quickPayment.received_by === 0) {
         setQuickPayment(prev => ({ ...prev, received_by: Number(u[0].id) }));
       }
@@ -51,7 +51,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
       setIsLoading(true);
       const response = await api.getPayments(page);
       const paymentsData = response.data || response;
-      setPaymentList(paymentsData);
+      setPaymentList(Array.isArray(paymentsData) ? paymentsData : []); // Ensure it's an array
       setPaymentPage(response.page || page);
       setPaymentPages(response.pages || 1);
       setPaymentTotal(response.total || paymentsData.length);
@@ -69,7 +69,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
   const filteredPayments = useMemo(() => {
     return paymentList.filter(payment => 
       payment.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      payment.order.toString().includes(searchQuery) ||
+      payment.order_id?.toString().includes(searchQuery) ||
       payment.received_by_name?.toLowerCase().includes(searchQuery.toLowerCase())
     );
   }, [paymentList, searchQuery]);
@@ -78,8 +78,8 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
   const pendingReceivables = orders.reduce((sum, o) => sum + o.balance, 0);
 
   const handleQuickSave = async () => {
-    if (!quickPayment.order || quickPayment.amount <= 0) {
-      alert("Please select an order and enter an amount");
+    if (!quickPayment.order_id || quickPayment.amount <= 0) {
+      alert("Please select an order and enter an amount"); // This alert still refers to 'order'
       return;
     }
     setIsSubmitting(true);
@@ -87,8 +87,8 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
       await api.addPayment(quickPayment);
       onSuccess(`Payment of ${formatCurrency(quickPayment.amount)} recorded successfully!`);
       setQuickPayment({
-        ...quickPayment,
-        order: 0,
+        ...quickPayment, // This still refers to 'order'
+        order_id: 0,
         amount: 0,
         description: ''
       });
@@ -174,8 +174,8 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
                 <td className="px-6 py-4">
                   <select 
                     className="text-xs border border-gray-200 rounded-lg p-1.5 focus:ring-1 focus:ring-brand-orange bg-white min-w-[120px]"
-                    value={quickPayment.order}
-                    onChange={(e) => setQuickPayment({...quickPayment, order: Number(e.target.value)})}
+                    value={quickPayment.order_id} // Changed to order_id
+                    onChange={(e) => setQuickPayment({...quickPayment, order_id: Number(e.target.value)})} // Changed to order_id
                   >
                     <option value={0}>Select Order...</option>
                     {orders.map(o => (
@@ -236,7 +236,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-brand-orange font-medium text-sm">
-                        Order #{payment.order}
+                        Order #{payment.order_id} // Changed to order_id
                       </span>
                       <p className="text-xs text-gray-400">{payment.client?.organisation || payment.client?.full_name}</p>
                     </td>

@@ -31,8 +31,8 @@ export function ItemsScreen() {
     try {
       setIsLoading(true);
       const [s, u] = await Promise.all([api.getServices('', page), api.getUnits()]);
-      const services = s.data || s;
-      const unitsData = u;
+      const services = Array.isArray(s?.data) ? s.data : (Array.isArray(s) ? s : []);
+      const unitsData = Array.isArray(u) ? u : [];
       setItems(services);
       setUnits(unitsData);
       setCurrentPage(s.page || page);
@@ -53,6 +53,7 @@ export function ItemsScreen() {
   }, []);
 
   const filteredItems = useMemo(() => {
+    if (!Array.isArray(items)) return [];
     return items.filter(item => 
       (item.name || '').toLowerCase().includes(searchQuery.toLowerCase())
     );

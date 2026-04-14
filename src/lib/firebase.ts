@@ -1,18 +1,37 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, signOut, onAuthStateChanged, type User } from 'firebase/auth';
+import { createClient } from '@supabase/supabase-js';
 
-const adwConfig = {
-  apiKey: "AIzaSyCDMYbu604E083IyEBE__U6KX4I2YaovQA",
-  authDomain: "handydash-75858.firebaseapp.com",
-  databaseURL: "https://handydash-75858-b3e88.firebaseio.com",
-  projectId: "handydash-75858",
-  storageBucket: "handydash-75858.appspot.com",
-  messagingSenderId: "18967278229",
-  appId: "1:18967278229:web:29cb76e816f11f0cb4619c"
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseAnonKey) {
+  console.error(
+    "❌ Supabase credentials missing! Check your .env file and restart the dev server.\n" +
+    "Expected: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY"
+  );
+}
+
+export const supabase = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co', 
+  supabaseAnonKey || 'missing-key'
+);
+
+// compatibility exports to replace Firebase logic
+export const auth = supabase.auth;
+
+export const signOut = async (_auth?: any) => {
+  await supabase.auth.signOut();
 };
 
-const app = initializeApp(adwConfig);
-export const auth = getAuth(app);
+export const onAuthStateChanged = (authOrCallback: any, maybeCallback?: (user: any) => void) => {
+  // Handle both onAuthStateChanged(callback) and onAuthStateChanged(auth, callback)
+  const callback = typeof authOrCallback === 'function' ? authOrCallback : maybeCallback;
+  
+  if (!callback) return () => {};
 
-export type { User };
-export { signOut, onAuthStateChanged };
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    callback(session?.user ?? null);
+  });
+  
+  // Return the unsubscribe function
+  return () => subscription.unsubscribe();
+};

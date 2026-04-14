@@ -100,11 +100,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
         api.getUnits(),
         api.getUsers()
       ]);
-      setClients(c.data || c);
-      setStatuses(s);
-      setServices(sv.data || sv);
-      setUnits(u);
-      setUsers(us);
+      setClients(Array.isArray(c?.data) ? c.data : (Array.isArray(c) ? c : []));
+      setStatuses(Array.isArray(s) ? s : []);
+      setServices(Array.isArray(sv?.data) ? sv.data : (Array.isArray(sv) ? sv : []));
+      setUnits(Array.isArray(u) ? u : []);
+      setUsers(Array.isArray(us) ? us : []);
     };
     fetchData();
     fetchOrderData();
@@ -205,7 +205,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     if (!newPayment.amount || !newPayment.received_by) return;
 
     const paymentData = {
-      order: savedOrder?.id || order?.id || 0,
+      order_id: savedOrder?.id || order?.id || 0, // Changed to order_id
       amount: newPayment.amount,
       date: new Date(newPayment.date).toISOString(),
       received_by: newPayment.received_by,
@@ -342,7 +342,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       if (mode === 'create' && draftPayments.length > 0 && orderId) {
         for (const payment of draftPayments) {
           await api.addPayment({
-            order: orderId,
+            order_id: orderId, // Changed to order_id
             amount: payment.amount,
             date: payment.date,
             received_by: payment.received_by,
@@ -474,7 +474,13 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
         <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-gray-100 shrink-0">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">{mode === 'create' ? 'New Order' : `Order #${order?.id}`}</h2>
-            <p className="text-sm text-gray-500">{clients.find(c => c.id === orderForm.client_id)?.organisation || clients.find(c => c.id === orderForm.client_id)?.full_name || 'Client, services and payments'}</p>
+            <p className="text-sm text-gray-500">
+              {Array.isArray(clients) 
+                ? (clients.find(c => c.id === orderForm.client_id)?.organisation || 
+                   clients.find(c => c.id === orderForm.client_id)?.full_name || 
+                   'Client, services and payments')
+                : 'Client, services and payments'}
+            </p>
           </div>
           <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
             <X className="w-5 h-5" />
@@ -508,7 +514,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                         onChange={(e) => setOrderForm({ ...orderForm, client_id: Number(e.target.value) })}
                       >
                         <option value={0}>Select client</option>
-                        {clients
+                        {Array.isArray(clients) && clients
                           .filter(c => {
                             const query = clientFilter.toLowerCase();
                             if (!query) return true;
@@ -538,7 +544,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                       value={orderForm.status_id}
                       onChange={(e) => handleUpdateStatus(Number(e.target.value))}
                     >
-                      {statuses.map(s => (
+                      {Array.isArray(statuses) && statuses.map(s => (
                         <option key={s.id} value={s.id}>{s.name}</option>
                       ))}
                     </select>
@@ -658,7 +664,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                   }}
                                 >
                                   <option value={0}>Select Service...</option>
-                                  {services
+                                  {Array.isArray(services) && services
                                     .filter(s => {
                                       const query = serviceFilter.toLowerCase();
                                       if (!query) return true;
@@ -699,7 +705,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                     onChange={(e) => setQuickService({ ...quickService, unit: Number(e.target.value) })}
                                   >
                                     <option value={0}>Unit</option>
-                                    {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                    {Array.isArray(units) && units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                                   </select>
                                 </div>
                                 <button
@@ -749,7 +755,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 onChange={(e) => setNewOS({...newOS, quantity_unit: Number(e.target.value)})}
                               >
                                 <option value={0}>Unit</option>
-                                {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                {Array.isArray(units) && units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                               </select>
                             </div>
                           </div>
@@ -870,7 +876,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 onChange={(e) => setNewPayment({ ...newPayment, received_by: Number(e.target.value) })}
                               >
                                 <option value={0}>Select Receiver</option>
-                                {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
                               </select>
                             </div>
                           </td>
@@ -939,7 +945,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 onChange={(e) => setEditingPayment({ ...editingPayment, received_by: Number(e.target.value) })}
                               >
                                 <option value={0}>Select Receiver</option>
-                                {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
                               </select>
                             </div>
                           </td>

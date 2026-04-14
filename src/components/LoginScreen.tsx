@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { Mail, Lock, AlertCircle, Chrome, Heart } from 'lucide-react';
+import { Mail, Lock, AlertCircle, Heart, CheckCircle, ArrowLeft } from 'lucide-react';
 
 interface LoginProps {
   onLoginSuccess: () => void;
@@ -12,37 +11,22 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
   const [password, setPassword] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [error, setError] = useState('');
+  const [isConfirmationSent, setIsConfirmationSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const formatAuthError = (err: any) => {
     if (!err) return 'Authentication failed';
-    if (err.code === 'auth/unauthorized-domain') {
-      return 'Unauthorized domain. Add this app domain to Firebase Authentication authorized domains.';
+    
+    // Handle Supabase error structure
+    const msg = err.message || err.msg || (typeof err === 'string' ? err : '');
+    
+    if (msg.toLowerCase().includes('too many requests') || err.status === 429) {
+      return 'Too many sign-up attempts. Please wait a few minutes or increase the "Signup Rate Limit" in your Supabase Auth Settings.';
     }
-    if (err.code === 'auth/user-not-found') {
-      return 'User not found. Please sign up first.';
-    }
-    if (err.code === 'auth/wrong-password') {
-      return 'Incorrect password. Please try again.';
-    }
-    if (err.code === 'auth/invalid-email') {
-      return 'Invalid email address.';
-    }
-    return err.message || 'Authentication failed';
-  };
-
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
-      onLoginSuccess();
-    } catch (err: any) {
-      setError(formatAuthError(err));
-    } finally {
-      setLoading(false);
-    }
+    if (msg.includes('Invalid login credentials')) return 'Incorrect email or password.';
+    if (msg.includes('User already registered')) return 'This email is already in use. Try signing in instead.';
+    
+    return msg || 'An unexpected error occurred';
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,18 +35,63 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
     setLoading(true);
 
     try {
+      let result;
       if (isSignUp) {
-        await createUserWithEmailAndPassword(auth, email, password);
+        result = await auth.signUp({ email, password });
+        // If Supabase is configured to require email confirmation, session will be null
+        if (result.data?.user && !result.data?.session) {
+          setIsConfirmationSent(true);
+          setLoading(false);
+          return;
+        }
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        result = await auth.signInWithPassword({ email, password });
       }
+      
+      if (result.error) throw result.error;
       onLoginSuccess();
     } catch (err: any) {
       setError(formatAuthError(err));
-    } finally {
       setLoading(false);
+    } finally {
+      if (!isConfirmationSent) setLoading(false);
     }
   };
+
+  if (isConfirmationSent) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-brand-orange via-orange-100 to-orange-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md">
+          <div className="bg-white rounded-3xl shadow-2xl p-8 text-center space-y-6">
+            <div className="flex justify-center">
+              <div className="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center">
+                <CheckCircle className="w-10 h-10 text-green-500" />
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <h2 className="text-2xl font-black text-gray-900">Check your email</h2>
+              <p className="text-gray-500">
+                We've sent a confirmation link to <span className="font-semibold text-gray-900">{email}</span>. 
+                Please click the link to activate your account.
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                setIsConfirmationSent(false);
+                setIsSignUp(false);
+              }}
+              className="flex items-center justify-center gap-2 w-full text-gray-500 hover:text-brand-orange font-semibold transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Sign In
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-brand-orange via-orange-100 to-orange-50 flex items-center justify-center p-4">
@@ -122,26 +151,6 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
                 <p className="text-sm text-red-700">{error}</p>
               </div>
             )}
-
-            {/* Google Sign In */}
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-200"></div>
-              </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white text-gray-500">or</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-3 py-3 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-red-300 hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Chrome className="w-5 h-5" />
-              Continue with Google
-            </button>
           </div>
 
           {/* Toggle for Email Auth */}

@@ -129,7 +129,7 @@ export function ReportsScreen() {
                 setSelectedStatusId(selectedStatusId === status.status_id ? null : status.status_id);
                 setPage(1);
               }}
-              className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${selectedStatusId === status.status_id ? 'border-black bg-black text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-black'}`}
+              className={`rounded-full border px-4 py-2 text-sm font-semibold transition shadow-sm ${selectedStatusId === status.status_id ? 'border-brand-orange bg-brand-orange text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-brand-orange'}`}
             >
               <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: status.status_color || '#6b7280' }} />
               {status.status_name} ({status.count})
@@ -173,7 +173,7 @@ export function ReportsScreen() {
               ) : rows.map((row) => (
                 <tr key={row.id} className="hover:bg-gray-50 transition-colors">
                   <td className="px-5 py-4 font-medium text-gray-900">#{row.id}</td>
-                  <td className="px-5 py-4 text-sm text-gray-700">{row.client_full_name || row.organisation || 'N/A'}</td>
+                  <td className="px-5 py-4 text-sm text-gray-700">{row.organisation || row.client_full_name || row.client_name || 'N/A'}</td>
                   <td className="px-5 py-4 text-sm text-gray-700">{row.items.length > 0 ? row.items.join(', ') : '—'}</td>
                   <td className="px-5 py-4 text-sm text-gray-900">{formatCurrency(row.amount)}</td>
                   <td className="px-5 py-4 text-sm font-semibold text-red-600">{formatCurrency(row.balance)}</td>

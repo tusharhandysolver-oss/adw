@@ -27,10 +27,10 @@ export const Dashboard: React.FC = () => {
           api.getTopClients(),
           api.getRevenueChartData()
         ]);
-        setStats(statsData);
+        setStats(Array.isArray(statsData) ? statsData : statsData?.data || []);
         setSummary(summaryData);
-        setTopClients(topClientsData);
-        setRevenueData(revenueChartData);
+        setTopClients(Array.isArray(topClientsData) ? topClientsData : topClientsData?.data || []);
+        setRevenueData(Array.isArray(revenueChartData) ? revenueChartData : revenueChartData?.data || []);
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
       } finally {
@@ -43,11 +43,11 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     const loadOverdue = async () => {
       try {
-        const overdueData = await api.getOverdueOrders(overduePage);
-        const isArray = Array.isArray(overdueData);
-        const items = isArray ? (overdueData as Order[]) : (overdueData.data || []);
-        const total = isArray ? overdueData.length : overdueData.total || items.length;
-        const pages = isArray ? Math.max(1, Math.ceil(total / 15)) : overdueData.pages || 1;
+        const response = await api.getOverdueOrders(overduePage);
+        const isArray = Array.isArray(response);
+        const items = Array.isArray(response?.data) ? response.data : (isArray ? response : []);
+        const total = response?.total ?? (isArray ? response.length : 0);
+        const pages = response?.pages ?? (isArray ? Math.max(1, Math.ceil(total / 15)) : 1);
         const pageItems = isArray ? items.slice((overduePage - 1) * 15, overduePage * 15) : items;
 
         setOverdue(pageItems);
@@ -111,12 +111,12 @@ export const Dashboard: React.FC = () => {
             </h3>
           </div>
           <div className="w-full" style={{ minHeight: '320px', height: '320px', display: 'block', minWidth: 0 }}>
-            {revenueData.length > 0 ? (
+            {Array.isArray(revenueData) && revenueData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <BarChart data={revenueData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                <XAxis 
-                  dataKey="month" 
+                <XAxis
+                  dataKey={(d) => d.month || d.label || ''}
                   axisLine={false} 
                   tickLine={false} 
                   tick={{ fill: '#9ca3af', fontSize: 12 }}
@@ -155,7 +155,7 @@ export const Dashboard: React.FC = () => {
             Top Clients
           </h3>
           <div className="space-y-4">
-            {topClients.map((client, index) => (
+            {Array.isArray(topClients) && topClients.map((client, index) => (
               <div key={client.id} className="flex items-center justify-between p-3 rounded-xl hover:bg-gray-50 transition-colors">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 bg-orange-100 text-orange-600 rounded-full flex items-center justify-center font-bold text-sm">
@@ -184,7 +184,7 @@ export const Dashboard: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {stats.map((stat, index) => (
+          {Array.isArray(stats) && stats.map((stat, index) => (
             <motion.div
               key={stat.id}
               initial={{ opacity: 0, scale: 0.95 }}
@@ -232,7 +232,7 @@ export const Dashboard: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {overdue.length === 0 ? (
+                {!Array.isArray(overdue) || overdue.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-6 py-12 text-center text-gray-400 italic">
                       No overdue orders found. Great job!
