@@ -34,6 +34,7 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
         </div>
         <button
           onClick={onCreate}
+          aria-label="Create new order"
           className="inline-flex items-center gap-2 px-3 py-2 bg-brand-orange text-white rounded-xl text-xs font-semibold hover:bg-brand-orange-hover transition-colors"
         >
           <Plus className="w-4 h-4" />
@@ -140,6 +141,7 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
                   <div className="flex items-center justify-end gap-1">
                     <button 
                       onClick={() => onDownload(order)}
+                      aria-label={`Generate invoice for order ${order.id}`}
                       className="p-2 text-gray-400 hover:text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors relative group/btn"
                       title="Generate Invoice"
                     >
@@ -150,6 +152,7 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
                     </button>
                     <button 
                       onClick={() => onEdit(order)}
+                      aria-label={`Edit order ${order.id}`}
                       className="p-2 text-gray-400 hover:text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors relative group/btn"
                     >
                       <Edit3 className="w-4 h-4" />

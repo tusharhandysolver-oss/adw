@@ -28,6 +28,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
   const [isLoading, setIsLoading] = useState(false);
   const [quickPayment, setQuickPayment] = useState({
     order_id: 0, // Changed to order_id
+    amount: 0,
     date: format(new Date(), 'yyyy-MM-dd'),
     received_by: 0,
     description: ''

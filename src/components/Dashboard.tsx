@@ -21,7 +21,7 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [statsData, summaryData, topClientsData, revenueChartData] = await Promise.all([
+        const [statsData, summaryData, topClientsData, revenueChartData]: any[] = await Promise.all([
           api.getDashboardStats(),
           api.getDashboardSummary(),
           api.getTopClients(),
@@ -43,7 +43,7 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     const loadOverdue = async () => {
       try {
-        const response = await api.getOverdueOrders(overduePage);
+        const response: any = await api.getOverdueOrders(overduePage);
         const isArray = Array.isArray(response);
         const items = Array.isArray(response?.data) ? response.data : (isArray ? response : []);
         const total = response?.total ?? (isArray ? response.length : 0);

@@ -7,6 +7,7 @@ import { Pagination } from './Pagination';
 interface ReportRow {
   id: number;
   client_full_name?: string;
+  client_name?: string;
   client_email?: string;
   client_phone?: string;
   organisation?: string;

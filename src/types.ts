@@ -50,6 +50,7 @@ export interface Payment {
   created_by?: number;
   updated_by?: number;
   order: number;
+  order_id?: number;
   client_id?: number;
   amount: number;
   date: string;
@@ -123,4 +124,5 @@ export interface Order {
   email?: string;
   client_name?: string;
   client_organisation?: string;
+  overall_order_status?: number | OrderStatus;
 }

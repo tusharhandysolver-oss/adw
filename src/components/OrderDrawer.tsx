@@ -4,6 +4,7 @@ import { X, Receipt, Plus, UserPlus, Trash2, CreditCard, Calendar as CalendarIco
 import { motion } from 'motion/react';
 import { api } from '../services/api';
 import { format } from 'date-fns';
+import { computeOrderBalance, computeOrderTotals, computeServiceValues } from '../lib/orderCalculations';
 
 interface OrderDrawerProps {
   order?: Order;
@@ -364,9 +365,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
           api.getOrderPayments(orderId)
         ]);
 
-        const totalServices = services.reduce((sum, s) => sum + (s.amount || 0), 0);
-        const totalPayments = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
-        const balance = totalServices - totalPayments;
+        const totalServices = computeOrderTotals(services);
+        const totalPayments = computeOrderTotals(payments);
+        const balance = computeOrderBalance(totalServices, totalPayments);
 
         await api.updateOrder(orderId, {
           amount: totalServices,
@@ -392,9 +393,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const displayedOrderServices = mode === 'create' ? draftOrderServices : orderServices;
   const displayedOrderPayments = mode === 'create' ? draftPayments : orderPayments;
 
-  const totalServicesAmount = displayedOrderServices.reduce((sum, os) => sum + (os.amount || 0), 0);
-  const totalPaymentsAmount = displayedOrderPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
-  const balance = totalServicesAmount - totalPaymentsAmount;
+  const totalServicesAmount = computeOrderTotals(displayedOrderServices);
+  const totalPaymentsAmount = computeOrderTotals(displayedOrderPayments);
+  const balance = computeOrderBalance(totalServicesAmount, totalPaymentsAmount);
 
   const formatOrderService = (os: OrderService) => {
     const serviceName = os.service_details?.name || os.service_name || 'Service';
@@ -402,66 +403,20 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     return { serviceName, unitName };
   };
 
-  const getComputedServiceValues = (os: typeof newOS) => {
-    const selectedService = services.find(s => s.id === os.services_id);
-    const qty = Number(os.quantity || 0);
-    const hasRate = os.rate !== undefined && os.rate !== null;
-    const hasAmount = os.amount !== undefined && os.amount !== null;
-    let rate = hasRate ? Number(os.rate) : undefined;
-    let amount = hasAmount ? Number(os.amount) : undefined;
-
-    if (os.pricing_type === 1) {
-      if ((rate === undefined || rate === null) && selectedService?.rate !== undefined) {
-        rate = Number(selectedService.rate);
-      }
-      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
-        amount = Math.round(rate * qty * 100) / 100;
-      }
-    } else {
-      if ((rate === undefined || rate === null) && amount !== undefined && qty !== 0) {
-        rate = Math.round(amount / qty * 100) / 100;
-      }
-      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
-        amount = Math.round(rate * qty * 100) / 100;
-      }
-    }
-
-    return {
-      ...os,
-      rate: Math.max(0, Number(rate ?? 0)),
-      amount: Math.max(0, Number(amount ?? 0))
-    };
-  };
+  const getComputedServiceValues = (os: typeof newOS) =>
+    computeServiceValues(os, services.find(s => s.id === os.services_id)?.rate);
 
   // Pricing logic for UI preview
   useEffect(() => {
     if (!newOS.services_id) return;
     
-    const selectedService = services.find(s => s.id === newOS.services_id);
-    const qty = Number(newOS.quantity || 0);
-    const hasRate = newOS.rate !== undefined && newOS.rate !== null;
-    const hasAmount = newOS.amount !== undefined && newOS.amount !== null;
-    let rate = hasRate ? Number(newOS.rate) : undefined;
-    let amount = hasAmount ? Number(newOS.amount) : undefined;
+    const nextValues = computeServiceValues(
+      newOS,
+      services.find(s => s.id === newOS.services_id)?.rate
+    );
 
-    if (newOS.pricing_type === 1) { // Flat
-      if ((rate === undefined || rate === null) && selectedService?.rate !== undefined) {
-        rate = Number(selectedService.rate);
-      }
-      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
-        amount = Math.round(rate * qty * 100) / 100;
-      }
-    } else { // Service Based
-      if ((rate === undefined || rate === null) && amount !== undefined && qty !== 0) {
-        rate = Math.round(amount / qty * 100) / 100;
-      }
-      if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate) && qty !== undefined) {
-        amount = Math.round(rate * qty * 100) / 100;
-      }
-    }
-
-    if (rate !== newOS.rate || amount !== newOS.amount) {
-      setNewOS(prev => ({ ...prev, rate: Number(rate ?? 0), amount: Number(amount ?? 0) }));
+    if (nextValues.rate !== newOS.rate || nextValues.amount !== newOS.amount) {
+      setNewOS(prev => ({ ...prev, rate: nextValues.rate, amount: nextValues.amount }));
     }
   }, [newOS.services_id, newOS.pricing_type, newOS.quantity, newOS.rate, newOS.amount, services]);
 
@@ -508,12 +463,14 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                     <div className="space-y-2 w-full">
                       <input
                         type="search"
+                        aria-label="Search clients"
                         placeholder="Search clients..."
                         className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
                         value={clientFilter}
                         onChange={(e) => setClientFilter(e.target.value)}
                       />
                       <select
+                        aria-label="Select client"
                         className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
                         value={orderForm.client_id}
                         onChange={(e) => setOrderForm({ ...orderForm, client_id: Number(e.target.value) })}
@@ -534,6 +491,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                     </div>
                     <button 
                       onClick={() => setIsQuickAddClient(!isQuickAddClient)}
+                      aria-label="Toggle quick add client"
                       className="p-3 text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors"
                       title="Quick Add Client"
                     >
@@ -545,6 +503,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Status</label>
                     <select
+                      aria-label="Select order status"
                       className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
                       value={orderForm.status_id}
                       onChange={(e) => handleUpdateStatus(Number(e.target.value))}
@@ -558,6 +517,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                     <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Due Date</label>
                     <input
                       type="date"
+                      aria-label="Order due date"
                       className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
                       value={orderForm.due_date}
                       onChange={(e) => setOrderForm({ ...orderForm, due_date: e.target.value })}
@@ -570,6 +530,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                       <input
                         type="number"
                         step="0.01"
+                        aria-label="Order design value"
                         className="w-full text-sm border border-gray-200 rounded-lg p-3 pl-10 bg-white"
                         value={orderForm.design_value}
                         onChange={(e) => setOrderForm({ ...orderForm, design_value: Number(e.target.value) })}
@@ -584,6 +545,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="text"
+                      aria-label="Quick client full name"
                       placeholder="Full Name*"
                       className="text-sm border border-gray-200 rounded-lg p-3"
                       value={newClient.full_name}
@@ -591,6 +553,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                     />
                     <input
                       type="text"
+                      aria-label="Quick client phone"
                       placeholder="Phone"
                       className="text-sm border border-gray-200 rounded-lg p-3"
                       value={newClient.phone}
@@ -600,6 +563,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="text"
+                      aria-label="Quick client organisation"
                       placeholder="Organisation"
                       className="text-sm border border-gray-200 rounded-lg p-3"
                       value={newClient.organisation}
@@ -607,6 +571,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                     />
                     <input
                       type="email"
+                      aria-label="Quick client email"
                       placeholder="Email"
                       className="text-sm border border-gray-200 rounded-lg p-3"
                       value={newClient.email}
@@ -615,6 +580,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   </div>
                   <button
                     onClick={handleQuickAddClient}
+                    aria-label="Save quick client"
                     className="w-full py-3 bg-brand-orange text-white rounded-xl text-sm font-semibold hover:bg-brand-orange-hover"
                   >
                     Save Client
@@ -652,6 +618,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                             <div className="flex flex-col gap-2 w-full">
                               <input
                                 type="search"
+                                aria-label="Search services"
                                 placeholder="Search services..."
                                 className="w-full text-xs border border-gray-200 rounded-lg p-2 bg-white"
                                 value={serviceFilter}
@@ -660,6 +627,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                               <div className="flex items-center gap-2">
                                 <select 
                                   ref={serviceSelectRef}
+                                  aria-label="Select service"
                                   className="flex-1 text-xs border border-gray-200 rounded-lg p-2 focus:border-brand-orange bg-white"
                                   value={newOS.services_id}
                                   onChange={(e) => {
@@ -680,6 +648,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 <button
                                 type="button"
                                 onClick={() => setIsQuickAddServiceOpen(prev => !prev)}
+                                aria-label="Toggle quick add service"
                                 className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-brand-orange hover:bg-brand-orange/10 transition-colors"
                                 title="Quick Add Service"
                               >
@@ -691,6 +660,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                   <input
                                     type="text"
+                                    aria-label="Quick service name"
                                     placeholder="Service name"
                                     className="text-xs border border-gray-200 rounded p-2 w-full"
                                     value={quickService.name || ''}
@@ -699,12 +669,14 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                   <input
                                     type="number"
                                     step="0.01"
+                                    aria-label="Quick service rate"
                                     placeholder="Rate"
                                     className="text-xs border border-gray-200 rounded p-2 w-full"
                                     value={quickService.rate || ''}
                                     onChange={(e) => setQuickService({ ...quickService, rate: Number(e.target.value) })}
                                   />
                                   <select
+                                    aria-label="Quick service unit"
                                     className="text-xs border border-gray-200 rounded p-2 w-full"
                                     value={quickService.unit || 0}
                                     onChange={(e) => setQuickService({ ...quickService, unit: Number(e.target.value) })}
@@ -715,6 +687,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 </div>
                                 <button
                                   type="button"
+                                  aria-label="Add quick service"
                                   onClick={async () => {
                                     if (!quickService.name || !quickService.unit) return;
                                     const res = await api.addService({
@@ -741,12 +714,14 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                             )}
                             <input 
                               type="text" placeholder="Description..." 
+                              aria-label="Service description"
                               className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-brand-orange bg-white"
                               value={newOS.description}
                               onChange={(e) => setNewOS({...newOS, description: e.target.value})}
                             />
                             <div className="flex items-center gap-2 flex-wrap">
                               <select 
+                                aria-label="Service pricing type"
                                 className="text-[10px] border border-gray-200 rounded p-1.5 focus:border-brand-orange bg-white"
                                 value={newOS.pricing_type}
                                 onChange={(e) => setNewOS({...newOS, pricing_type: Number(e.target.value)})}
@@ -755,6 +730,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 <option value={2}>Service Based</option>
                               </select>
                               <select 
+                                aria-label="Service quantity unit"
                                 className="text-[10px] border border-gray-200 rounded p-1.5 focus:border-brand-orange bg-white"
                                 value={newOS.quantity_unit}
                                 onChange={(e) => setNewOS({...newOS, quantity_unit: Number(e.target.value)})}
@@ -769,6 +745,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                         <td className="px-2 sm:px-4 py-4 text-center w-1/6">
                           <input 
                             type="number" 
+                            aria-label="Service quantity"
                             className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center" 
                             value={newOS.quantity} 
                             onChange={(e) => setNewOS({...newOS, quantity: Number(e.target.value)})} 
@@ -778,6 +755,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                           <input 
                             type="number" 
                             step="0.01" 
+                            aria-label="Service rate"
                             className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center" 
                             value={newOS.rate} 
                             onChange={(e) => setNewOS({...newOS, rate: Number(e.target.value)})} 
@@ -787,6 +765,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                           <input 
                             type="number" 
                             step="0.01" 
+                            aria-label="Service amount"
                             className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center font-bold text-brand-orange" 
                             value={newOS.amount} 
                             onChange={(e) => setNewOS({...newOS, amount: Number(e.target.value)})} 
@@ -795,6 +774,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                         <td className="px-2 sm:px-4 py-4 text-center w-1/12">
                           <button 
                             onClick={handleAddOrderService} 
+                            aria-label="Add service line"
                             className="p-2 bg-brand-orange text-white rounded-lg hover:bg-brand-orange-hover shadow-sm"
                           >
                             <Plus size={16} />
@@ -845,6 +825,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                 </div>
                 <button
                   onClick={() => setIsAddingPayment(true)}
+                  aria-label="Add payment"
                   className="inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
                 >
                   <Plus size={14} className="mr-1" />
@@ -871,11 +852,13 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                             <div className="space-y-2">
                               <input
                                 type="date"
+                                aria-label="Payment date"
                                 className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-emerald-600 bg-white"
                                 value={newPayment.date}
                                 onChange={(e) => setNewPayment({ ...newPayment, date: e.target.value })}
                               />
                               <select
+                                aria-label="Payment receiver"
                                 className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-emerald-600 bg-white"
                                 value={newPayment.received_by}
                                 onChange={(e) => setNewPayment({ ...newPayment, received_by: Number(e.target.value) })}
@@ -888,6 +871,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                           <td className="px-2 sm:px-4 py-4 w-1/3">
                             <input
                               type="text"
+                              aria-label="Payment description"
                               placeholder="Payment description..."
                               className="w-full text-xs border border-gray-200 rounded-lg p-2 focus:border-emerald-600 bg-white"
                               value={newPayment.description}
@@ -900,6 +884,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                               <input
                                 type="number"
                                 step="0.01"
+                                aria-label="Payment amount"
                                 className="w-full text-xs border border-gray-200 rounded-lg p-2 pl-6 text-center font-bold text-emerald-600 focus:border-emerald-600 bg-white"
                                 value={newPayment.amount}
                                 onChange={(e) => setNewPayment({ ...newPayment, amount: Number(e.target.value) })}
@@ -910,6 +895,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                             <div className="flex gap-1 justify-center">
                               <button 
                                 onClick={handleAddPayment}
+                                aria-label="Save payment"
                                 className="p-1.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
                               >
                                 <Plus size={14} />
@@ -1056,6 +1042,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button 
               onClick={handleSaveCompleteOrder} 
+              aria-label="Save complete order"
               className="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98]"
             >
               Save / Update Complete Order

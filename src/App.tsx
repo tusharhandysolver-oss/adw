@@ -148,7 +148,7 @@ export default function App() {
     return (orders as Order[]).map((order: Order) => ({
       ...order,
       client: order.client || clients.find(c => c.id === (order.client_id || (order as any).client)),
-      status: order.status || order.overall_order_status || statuses.find(s => s.id === (order.status_id || (order as any).overall_order_status))
+      status: order.status || statuses.find(s => s.id === (order.status_id || (order as any).overall_order_status))
     }));
   }, [orders, clients, statuses]);
  

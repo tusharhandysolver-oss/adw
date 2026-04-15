@@ -71,6 +71,7 @@ export function FilterBar({
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="date"
+              aria-label="Filter from date"
               value={dateRange.from}
               onChange={(e) => setDateRange({ ...dateRange, from: e.target.value })}
               className="w-full min-w-[150px] rounded-full border border-slate-200 bg-slate-50 px-11 py-3 text-sm text-slate-700 outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/20"
@@ -81,6 +82,7 @@ export function FilterBar({
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="date"
+              aria-label="Filter to date"
               value={dateRange.to}
               onChange={(e) => setDateRange({ ...dateRange, to: e.target.value })}
               className="w-full min-w-[150px] rounded-full border border-slate-200 bg-slate-50 px-11 py-3 text-sm text-slate-700 outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/20"
@@ -110,6 +112,7 @@ export function FilterBar({
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
         <input
           type="text"
+          aria-label="Search orders"
           placeholder="Search by Order ID, client, or phone..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
