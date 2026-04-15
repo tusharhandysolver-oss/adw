@@ -267,12 +267,17 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   };
 
   const handleQuickAddClient = async () => {
-    if (!newClient.full_name || !newClient.phone) return;
-    const res = await api.addClient(newClient);
-    setOrderForm(prev => ({ ...prev, client_id: res.id }));
-    onUpdate(`Client created and selected`);
-    setIsQuickAddClient(false);
-    setNewClient({ full_name: '', phone: '', organisation: '', email: '' });
+    if (!newClient.full_name) return;
+    try {
+      const res = await api.addClient(newClient);
+      setOrderForm(prev => ({ ...prev, client_id: res.id }));
+      onUpdate(`Client created and selected`);
+      setIsQuickAddClient(false);
+      setNewClient({ full_name: '', phone: '', organisation: '', email: '' });
+    } catch (error: any) {
+      console.error('Quick add client error:', error);
+      onUpdate(`Failed to add client: ${error.message}`);
+    }
   };
 
   const handleUpdateStatus = async (statusId: number) => {
@@ -586,7 +591,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                     />
                     <input
                       type="text"
-                      placeholder="Phone*"
+                      placeholder="Phone"
                       className="text-sm border border-gray-200 rounded-lg p-3"
                       value={newClient.phone}
                       onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })}

@@ -154,10 +154,12 @@ export default function App() {
  
   const enrichedPayments = useMemo(() => {
     if (!Array.isArray(payments)) return [];
-    return (payments as Payment[]).map((payment: Payment) => ({
+    return (payments as any[]).map((payment: any) => ({
       ...payment,
-      order_details: orders.find(o => o.id === payment.order_id),
-      client: clients.find(c => c.id === payment.client_id)
+      order_details: orders.find(o => o.id === payment.order_id) || payment.order_details,
+      client: clients.find(c => c.id === payment.client_id) || 
+              payment.client || 
+              payment.order_details?.client_data
     }));
   }, [payments, orders, clients]);
 
@@ -166,9 +168,9 @@ export default function App() {
       const client = order.client;
       const matchesSearch =
         order.id.toString().toLowerCase().includes(searchQuery.toLowerCase()) ||
-        client?.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        client?.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         client?.organisation?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        client?.phone.includes(searchQuery);
+        client?.phone?.includes(searchQuery);
       
       const matchesStatus = statusFilter.length === 0 || (order.status_id && statusFilter.includes(Number(order.status_id)));
 

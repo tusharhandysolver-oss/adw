@@ -20,7 +20,7 @@ export function Sidebar({ currentScreen, setCurrentScreen, onLogout }: SidebarPr
     { id: 'payments', label: 'Payments', icon: Receipt },
     { id: 'clients', label: 'Clients', icon: Users },
     { id: 'items', label: 'Items', icon: Package },
-    { id: 'reports', label: 'Reports', icon: PieChart },
+    // { id: 'reports', label: 'Reports', icon: PieChart },
     { id: 'shop_emerald', label: 'Shop Emerald', icon: ShoppingCart },
   ];
 

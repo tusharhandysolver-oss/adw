@@ -10,6 +10,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
+console.log("🚀 Supabase Client Initialized with:", supabaseUrl);
+
 // We use a fallback that clearly indicates a configuration error in the network tab
 // while preventing the SDK from crashing the entire app initialization.
 export const supabase = createClient(

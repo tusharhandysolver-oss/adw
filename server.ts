@@ -12,13 +12,14 @@ const __dirname = path.dirname(__filename);
 // Force loading .env from the absolute directory of the server file
 // Only load from .env file if we are in a local development environment
 if (process.env.NODE_ENV !== 'production') {
-  dotenv.config({ path: path.resolve(__dirname, '.env') });
+  dotenv.config({ path: path.resolve(__dirname, '.env'), override: true });
 }
 
 console.log("🔍 DEBUG: Checking Environment Variables...");
-console.log("URL:", process.env.SUPABASE_URL || "MISSING (Check your .env file)");
+console.log("SUPABASE_URL:", process.env.SUPABASE_URL?.substring(0, 25) + "...");
+console.log("VITE_SUPABASE_URL:", process.env.VITE_SUPABASE_URL?.substring(0, 25) + "...");
 
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -172,14 +173,36 @@ async function startServer() {
   });
 
   app.post('/api/clients', async (req, res) => {
+    console.log('📝 Attempting to create client in DB:', SUPABASE_URL?.substring(0, 25));
+    console.log('📦 Client Data:', req.body);
     try {
       const { full_name, phone, organisation, email } = req.body;
-      const { data, error } = await supabase.from('mii_clients').insert([{ full_name, phone, organisation, email }]).select();
-      if (error) throw error;
+      
+      // Convert empty strings to null to prevent DB constraint issues
+      const payload = {
+        full_name,
+        phone: phone?.trim() || null,
+        organisation: organisation?.trim() || null,
+        email: email?.trim() || null
+      };
+
+      const { data, error } = await supabase.from('mii_clients').insert([payload]).select();
+      
+      if (error) {
+        console.error('❌ Supabase client insert error details:', JSON.stringify(error, null, 2));
+        // If it's a primary key violation, give a clearer message
+        if (error.code === '23505') {
+          return res.status(409).json({ error: 'Database counter mismatch. Please run the SQL sequence fix in Supabase dashboard.', details: error.details });
+        }
+        return res.status(400).json({ error: error.message });
+      }
+
       const insertedData = data ?? [];
       const insertedId = Array.isArray(insertedData) && insertedData.length ? (insertedData as any[])[0]?.id ?? null : null;
+      console.log('✅ Client created successfully with ID:', insertedId);
       res.json({ id: insertedId });
     } catch (err: any) {
+      console.error('🔥 Unexpected Server Error:', err);
       res.status(500).json({ error: err.message });
     }
   });
@@ -669,7 +692,7 @@ async function startServer() {
         supabase.from('mii_payments_received').select('id', { count: 'exact', head: true }),
         supabase
           .from('mii_payments_received')
-          .select('*, receiver:mii_users!received_by(full_name)')
+          .select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation)), receiver:mii_users!received_by(full_name)')
           .order('date', { ascending: false })
           .range(offset, offset + limit - 1)
       ] as any);
@@ -678,7 +701,9 @@ async function startServer() {
 
       const normalizedPayments = (payments || []).map((payment: any) => ({
         ...payment,
-        received_by_name: payment.receiver?.full_name || 'System'
+        received_by_name: payment.receiver?.full_name || 'System',
+        client_name: payment.order_details?.client_data?.full_name || 'N/A',
+        client_organisation: payment.order_details?.client_data?.organisation || ''
       }));
 
       res.json({
@@ -698,14 +723,16 @@ async function startServer() {
       const { orderId } = req.params;
       const { data, error } = await supabase
         .from('mii_payments_received')
-        .select('*, receiver:mii_users!received_by(full_name)')
+        .select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation)), receiver:mii_users!received_by(full_name)')
         .eq('order_id', Number(orderId))
         .order('date', { ascending: false });
       if (error) throw error;
 
       const payments = (data || []).map((payment: any) => ({
         ...payment,
-        received_by_name: payment.receiver?.full_name || 'System'
+        received_by_name: payment.receiver?.full_name || 'System',
+        client_name: payment.order_details?.client_data?.full_name || 'N/A',
+        client_organisation: payment.order_details?.client_data?.organisation || ''
       }));
       res.json(payments);
     } catch (err: any) {

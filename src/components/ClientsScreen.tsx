@@ -16,10 +16,10 @@ export function ClientsScreen() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const fetchData = async (page = 1) => {
+  const fetchData = async (page = 1, search = searchQuery) => {
     try {
       setLoading(true);
-      const response = await api.getClients('', page, false); // Explicitly fetch paginated data
+      const response = await api.getClients(search, page, false); 
       const data = Array.isArray(response.data) ? response.data : (Array.isArray(response) ? response : []);
       setClients(data);
       setTotalPages(response.pages || 1);
@@ -38,21 +38,10 @@ export function ClientsScreen() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchData(1);
+      fetchData(1, searchQuery);
     }, 300);
     return () => clearTimeout(timer);
   }, [searchQuery]);
-
-  const filteredClients = useMemo(() => {
-    if (!Array.isArray(clients)) return [];
-    if (!searchQuery) return clients;
-    
-    return clients.filter(client => 
-      (client.full_name?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
-      (client.organisation?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
-      (client.phone || '').includes(searchQuery)
-    );
-  }, [clients, searchQuery]);
 
   return (
     <div className="flex flex-col h-full space-y-6">
@@ -82,19 +71,25 @@ export function ClientsScreen() {
             <div className="flex items-center justify-center h-64">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-500"></div>
             </div>
-          ) : filteredClients.length === 0 ? (
+          ) : clients.length === 0 ? (
             <EmptyState onClearFilters={() => setSearchQuery('')} message="No clients found." />
           ) : (
             <div className="divide-y divide-gray-100">
-              {filteredClients.map((client) => (
+              {clients.map((client) => (
                 <div key={client.id} className="p-4 sm:p-6 flex items-center justify-between hover:bg-gray-50/50 transition-colors group">
                   <div className="flex items-center gap-4 flex-1 min-w-0">
                     <div className="w-10 h-10 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold text-sm shrink-0">
                       {(client.full_name || client.organisation || 'C').substring(0, 1).toUpperCase()}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-bold text-gray-900 truncate">{client.organisation || client.full_name}</h3>
-                      <p className="text-xs sm:text-sm text-gray-500">📞 {client.phone || '-'}</p>
+                    <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-4">
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-gray-900 truncate">{client.organisation || 'No Organisation'}</h3>
+                        <p className="text-xs text-gray-500 font-medium truncate">{client.full_name}</p>
+                      </div>
+                      <div className="min-w-0 sm:text-right">
+                        <p className="text-xs sm:text-sm text-gray-600 font-semibold">📞 {client.phone || '-'}</p>
+                        <p className="text-[10px] sm:text-xs text-gray-400 truncate">{client.email || 'No Email'}</p>
+                      </div>
                     </div>
                   </div>
                   
