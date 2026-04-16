@@ -16,88 +16,24 @@ Test timeout of 30000ms exceeded.
 ```
 
 ```
-Error: locator.click: Test timeout of 30000ms exceeded.
+Error: locator.fill: Test timeout of 30000ms exceeded.
 Call log:
-  - waiting for getByText('Aisha Khan').first()
-    - locator resolved to <span class="text-xs text-gray-500 mt-0.5 flex items-center gap-1">Aisha Khan • 9000000001</span>
-  - attempting click action
-    - waiting for element to be visible, enabled and stable
-    - element is visible, enabled and stable
-    - scrolling into view if needed
-    - done scrolling
-    - <div class="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40"></div> intercepts pointer events
-  - retrying click action
-    - waiting for element to be visible, enabled and stable
-    - element is visible, enabled and stable
-    - scrolling into view if needed
-    - done scrolling
-    - <button aria-label="Save complete order" class="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98]">Save / Update Complete Order</button> from <div class="fixed inset-y-0 right-0 w-full max-w-4xl bg-gray-50 shadow-2xl z-50 flex flex-col border-l border-gray-200">…</div> subtree intercepts pointer events
-  - retrying click action
+  - waiting for getByRole('spinbutton', { name: 'Service amount' })
+    - locator resolved to <input readonly value="0" step="0.01" type="number" aria-label="Service amount" class="w-full text-xs border border-gray-200 rounded-lg p-2 text-center font-bold text-brand-orange"/>
+    - fill("240")
+  - attempting fill action
+    2 × waiting for element to be visible, enabled and editable
+      - element is not editable
+    - retrying fill action
     - waiting 20ms
-    - waiting for element to be visible, enabled and stable
-    - element is visible, enabled and stable
-    - scrolling into view if needed
-    - done scrolling
-    - <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Services</span> from <div class="fixed inset-y-0 right-0 w-full max-w-4xl bg-gray-50 shadow-2xl z-50 flex flex-col border-l border-gray-200">…</div> subtree intercepts pointer events
-  2 × retrying click action
+    2 × waiting for element to be visible, enabled and editable
+      - element is not editable
+    - retrying fill action
       - waiting 100ms
-      - waiting for element to be visible, enabled and stable
-      - element is visible, enabled and stable
-      - scrolling into view if needed
-      - done scrolling
-      - <div class="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40"></div> intercepts pointer events
-  11 × retrying click action
+    53 × waiting for element to be visible, enabled and editable
+       - element is not editable
+     - retrying fill action
        - waiting 500ms
-       - waiting for element to be visible, enabled and stable
-       - element is visible, enabled and stable
-       - scrolling into view if needed
-       - done scrolling
-       - <button aria-label="Save complete order" class="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98]">Save / Update Complete Order</button> from <div class="fixed inset-y-0 right-0 w-full max-w-4xl bg-gray-50 shadow-2xl z-50 flex flex-col border-l border-gray-200">…</div> subtree intercepts pointer events
-     - retrying click action
-       - waiting 500ms
-       - waiting for element to be visible, enabled and stable
-       - element is visible, enabled and stable
-       - scrolling into view if needed
-       - done scrolling
-       - <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Services</span> from <div class="fixed inset-y-0 right-0 w-full max-w-4xl bg-gray-50 shadow-2xl z-50 flex flex-col border-l border-gray-200">…</div> subtree intercepts pointer events
-     - retrying click action
-       - waiting 500ms
-       - waiting for element to be visible, enabled and stable
-       - element is visible, enabled and stable
-       - scrolling into view if needed
-       - done scrolling
-       - <div class="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40"></div> intercepts pointer events
-     - retrying click action
-       - waiting 500ms
-       - waiting for element to be visible, enabled and stable
-       - element is visible, enabled and stable
-       - scrolling into view if needed
-       - done scrolling
-       - <div class="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40"></div> intercepts pointer events
-  - retrying click action
-    - waiting 500ms
-    - waiting for element to be visible, enabled and stable
-    - element is visible, enabled and stable
-    - scrolling into view if needed
-    - done scrolling
-    - <button aria-label="Save complete order" class="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98]">Save / Update Complete Order</button> from <div class="fixed inset-y-0 right-0 w-full max-w-4xl bg-gray-50 shadow-2xl z-50 flex flex-col border-l border-gray-200">…</div> subtree intercepts pointer events
-  - retrying click action
-    - waiting 500ms
-    - waiting for element to be visible, enabled and stable
-    - element is visible, enabled and stable
-    - scrolling into view if needed
-    - done scrolling
-    - <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Services</span> from <div class="fixed inset-y-0 right-0 w-full max-w-4xl bg-gray-50 shadow-2xl z-50 flex flex-col border-l border-gray-200">…</div> subtree intercepts pointer events
-  - retrying click action
-    - waiting 500ms
-    - waiting for element to be visible, enabled and stable
-    - element is visible, enabled and stable
-    - scrolling into view if needed
-    - done scrolling
-    - <div class="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40"></div> intercepts pointer events
-  - retrying click action
-    - waiting 500ms
-    - waiting for element to be visible, enabled and stable
 
 ```
 
@@ -276,7 +212,7 @@ Call log:
     - generic [ref=e229]:
       - generic [ref=e230]:
         - heading "New Order" [level=2] [ref=e231]
-        - paragraph [ref=e232]: Client, services and payments
+        - paragraph [ref=e232]: Bright Ads
       - button [ref=e233]:
         - img [ref=e234]
     - generic [ref=e237]:
@@ -290,113 +226,103 @@ Call log:
             - generic [ref=e246]:
               - generic [ref=e247]:
                 - img [ref=e249]
-                - textbox "Type client name... (Press Enter to Quick Add)" [active] [ref=e252]: Aisha
-                - button "Aisha Khan Bright Ads • 9000000001" [ref=e254]:
-                  - generic [ref=e255]:
-                    - paragraph [ref=e256]: Aisha Khan
-                    - paragraph [ref=e257]: Bright Ads • 9000000001
-              - button "Quick Add Client" [ref=e258]:
-                - img [ref=e259]
-          - generic [ref=e262]:
-            - generic [ref=e263]:
-              - generic [ref=e264]: Status
-              - combobox "Select order status" [ref=e265]:
+                - textbox "Type client name... (Press Enter to Quick Add)" [ref=e252]: Bright Ads
+              - button "Quick Add Client" [ref=e253]:
+                - img [ref=e254]
+          - generic [ref=e257]:
+            - generic [ref=e258]:
+              - generic [ref=e259]: Status
+              - combobox "Select order status" [ref=e260]:
                 - option "New" [selected]
                 - option "In Progress"
                 - option "Completed"
-            - generic [ref=e266]:
-              - generic [ref=e267]: Due Date
-              - textbox "Order due date" [ref=e268]: 2026-04-16
-            - generic [ref=e269]:
-              - generic [ref=e270]: Design Value
-              - generic [ref=e271]:
-                - generic [ref=e272]: ₹
-                - spinbutton "Order design value" [ref=e273]: "0"
-      - generic [ref=e274]:
-        - generic [ref=e275]:
-          - generic [ref=e276]:
-            - heading "Service Breakdown" [level=3] [ref=e277]
-            - paragraph [ref=e278]: Add services and quantities for this order.
-          - table [ref=e281]:
-            - rowgroup [ref=e282]:
-              - row "Service / Description Qty Rate Amount Actions" [ref=e283]:
-                - columnheader "Service / Description" [ref=e284]
-                - columnheader "Qty" [ref=e285]
-                - columnheader "Rate" [ref=e286]
-                - columnheader "Amount" [ref=e287]
-                - columnheader "Actions" [ref=e288]
-            - rowgroup [ref=e289]:
-              - row "Toggle quick add service Service Based Unit 1 0 0 Add service line" [ref=e290]:
-                - cell "Toggle quick add service Service Based Unit" [ref=e291]:
-                  - generic [ref=e293]:
-                    - generic [ref=e294]:
-                      - generic [ref=e295]:
+            - generic [ref=e261]:
+              - generic [ref=e262]: Due Date
+              - textbox "Order due date" [ref=e263]: 2026-04-16
+            - generic [ref=e264]:
+              - generic [ref=e265]: Design Value
+              - generic [ref=e266]:
+                - generic [ref=e267]: ₹
+                - spinbutton "Order design value" [ref=e268]: "250"
+      - generic [ref=e269]:
+        - generic [ref=e270]:
+          - generic [ref=e271]:
+            - heading "Service Breakdown" [level=3] [ref=e272]
+            - paragraph [ref=e273]: Add services and quantities for this order.
+          - table [ref=e276]:
+            - rowgroup [ref=e277]:
+              - row "Service / Description Qty Rate Amount Actions" [ref=e278]:
+                - columnheader "Service / Description" [ref=e279]
+                - columnheader "Qty" [ref=e280]
+                - columnheader "Rate" [ref=e281]
+                - columnheader "Amount" [ref=e282]
+                - columnheader "Actions" [ref=e283]
+            - rowgroup [ref=e284]:
+              - row "Flex Banner Toggle quick add service Service Based Sq Ft 1 120 240 Add service line" [ref=e285]:
+                - cell "Flex Banner Toggle quick add service Service Based Sq Ft" [ref=e286]:
+                  - generic [ref=e288]:
+                    - generic [ref=e289]:
+                      - generic [ref=e290]:
+                        - img [ref=e292]
+                        - textbox "Search service... (Enter to Add)" [ref=e295]: Flex Banner
+                      - button "Toggle quick add service" [ref=e296]:
                         - img [ref=e297]
-                        - textbox "Search service... (Enter to Add)" [ref=e300]
-                      - button "Toggle quick add service" [ref=e301]:
-                        - img [ref=e302]
-                    - textbox "Service description" [ref=e303]:
+                    - textbox "Service description" [ref=e298]:
                       - /placeholder: Description...
-                    - generic [ref=e304]:
-                      - combobox "Service pricing type" [ref=e305]:
+                    - generic [ref=e299]:
+                      - combobox "Service pricing type" [ref=e300]:
                         - option "Service Based" [selected]
                         - option "Flat Amount"
-                      - combobox "Service quantity unit" [ref=e306]:
-                        - option "Unit" [selected]
-                        - option "Sq Ft"
+                      - combobox "Service quantity unit" [ref=e301]:
+                        - option "Unit"
+                        - option "Sq Ft" [selected]
                         - option "Pieces"
-                - cell "1" [ref=e307]:
-                  - spinbutton "Service quantity" [ref=e308]: "1"
-                - cell "0" [ref=e309]:
-                  - spinbutton "Service rate" [ref=e310]: "0"
-                - cell "0" [ref=e311]:
-                  - spinbutton "Service amount" [ref=e312]: "0"
-                - cell "Add service line" [ref=e313]:
-                  - button "Add service line" [ref=e314]:
-                    - img [ref=e315]
-        - generic [ref=e316]:
-          - generic [ref=e317]:
-            - generic [ref=e318]:
-              - heading "Payments Received" [level=3] [ref=e319]
-              - paragraph [ref=e320]: Track all payments made for this order.
-            - button "Add payment" [ref=e321]:
-              - img [ref=e322]
+                - cell "1" [ref=e302]:
+                  - spinbutton "Service quantity" [active] [ref=e303]: "2"
+                - cell "120" [ref=e304]:
+                  - spinbutton "Service rate" [ref=e305]: "120"
+                - cell "240" [ref=e306]:
+                  - spinbutton "Service amount" [ref=e307]: "240"
+                - cell "Add service line" [ref=e308]:
+                  - button "Add service line" [ref=e309]:
+                    - img [ref=e310]
+        - generic [ref=e311]:
+          - generic [ref=e312]:
+            - generic [ref=e313]:
+              - heading "Payments Received" [level=3] [ref=e314]
+              - paragraph [ref=e315]: Track all payments made for this order.
+            - button "Add payment" [ref=e316]:
+              - img [ref=e317]
               - text: Add Payment
-          - table [ref=e325]:
-            - rowgroup [ref=e326]:
-              - row "Date / Receiver Description Amount Actions" [ref=e327]:
-                - columnheader "Date / Receiver" [ref=e328]
-                - columnheader "Description" [ref=e329]
-                - columnheader "Amount" [ref=e330]
-                - columnheader "Actions" [ref=e331]
-            - rowgroup [ref=e332]:
-              - row "No payments have been recorded yet." [ref=e333]:
-                - cell "No payments have been recorded yet." [ref=e334]
-    - generic [ref=e335]:
-      - generic [ref=e336]:
-        - generic [ref=e337]:
-          - generic [ref=e338]: Total Services
-          - generic [ref=e339]: ₹0.00
-        - generic [ref=e340]:
-          - generic [ref=e341]: Total Paid
-          - generic [ref=e342]: ₹0.00
-        - generic [ref=e343]:
-          - generic [ref=e344]: Balance Due
-          - generic [ref=e345]: ₹0.00
-      - generic [ref=e346]:
-        - button "Save complete order" [ref=e347]: Save / Update Complete Order
-        - button "Close" [ref=e348]
+          - table [ref=e320]:
+            - rowgroup [ref=e321]:
+              - row "Date / Receiver Description Amount Actions" [ref=e322]:
+                - columnheader "Date / Receiver" [ref=e323]
+                - columnheader "Description" [ref=e324]
+                - columnheader "Amount" [ref=e325]
+                - columnheader "Actions" [ref=e326]
+            - rowgroup [ref=e327]:
+              - row "No payments have been recorded yet." [ref=e328]:
+                - cell "No payments have been recorded yet." [ref=e329]
+    - generic [ref=e330]:
+      - generic [ref=e331]:
+        - generic [ref=e332]:
+          - generic [ref=e333]: Total Services
+          - generic [ref=e334]: ₹0.00
+        - generic [ref=e335]:
+          - generic [ref=e336]: Total Paid
+          - generic [ref=e337]: ₹0.00
+        - generic [ref=e338]:
+          - generic [ref=e339]: Balance Due
+          - generic [ref=e340]: ₹0.00
+      - generic [ref=e341]:
+        - button "Save complete order" [ref=e342]: Save / Update Complete Order
+        - button "Close" [ref=e343]
 ```
 
 # Test source
 
 ```ts
-  67  |     if (path === '/api/users' && method === 'GET') {
-  68  |       return ok(users);
-  69  |     }
-  70  | 
-  71  |     if (path === '/api/users/sync' && method === 'POST') {
-  72  |       return ok({});
   73  |     }
   74  | 
   75  |     const orderServicesMatch = path.match(/^\/api\/orders\/(\d+)\/services$/);
@@ -491,14 +417,14 @@ Call log:
   164 |   await expect(page.getByLabel('Save complete order')).toBeVisible();
   165 | 
   166 |   await page.getByPlaceholder('Type client name...').fill('Aisha');
-> 167 |   await page.getByText('Aisha Khan').first().click();
-      |                                              ^ Error: locator.click: Test timeout of 30000ms exceeded.
+  167 |   await page.getByRole('button', { name: /Aisha Khan/ }).click();
   168 |   await page.getByLabel('Select order status').selectOption('1');
   169 |   await page.getByLabel('Order design value').fill('250');
   170 |   await page.getByPlaceholder('Search service...').fill('Flex');
-  171 |   await page.getByText('Flex Banner').first().click();
+  171 |   await page.getByRole('button', { name: /Flex Banner/ }).click();
   172 |   await page.getByRole('spinbutton', { name: 'Service quantity' }).fill('2');
-  173 |   await page.getByRole('spinbutton', { name: 'Service amount' }).fill('240');
+> 173 |   await page.getByRole('spinbutton', { name: 'Service amount' }).fill('240');
+      |                                                                  ^ Error: locator.fill: Test timeout of 30000ms exceeded.
   174 |   await page.getByLabel('Add service line').click();
   175 | 
   176 |   await page.getByLabel('Add payment').click();

@@ -16,14 +16,15 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 console.log("🔍 DEBUG: Checking Environment Variables...");
-console.log("SUPABASE_URL:", process.env.SUPABASE_URL?.substring(0, 25) + "...");
-console.log("VITE_SUPABASE_URL:", process.env.VITE_SUPABASE_URL?.substring(0, 25) + "...");
+console.log("SUPABASE_URL exists:", !!process.env.SUPABASE_URL);
+console.log("VITE_SUPABASE_URL exists:", !!process.env.VITE_SUPABASE_URL);
+console.log("SERVICE_ROLE_KEY exists:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  console.error('❌ CRITICAL: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
+  console.error('❌ CRITICAL: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Check Vercel Environment Variables.');
 }
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
