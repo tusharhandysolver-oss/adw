@@ -1,5 +1,5 @@
 // Service Worker for ADW PWA
-const CACHE_NAME = 'adw-v2'; // Incremented version
+const CACHE_NAME = 'adw-v3'; 
 const urlsToCache = [
   './',
   './manifest.json'
@@ -20,13 +20,13 @@ self.addEventListener('install', (event) => {
 self.addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
 
-    // DEFINITIVE BYPASS: Bypass Supabase, local /api calls, and non-GET requests
-    const isApiOrAuth = url.hostname.includes('supabase.co') || 
-                        url.pathname.startsWith('/api') || 
-                        event.request.method !== 'GET';
-    const isViteInternal = url.pathname.startsWith('/@') || url.pathname.startsWith('/src') || url.pathname.includes('node_modules');
+    // CRITICAL: Force network for all API and Supabase traffic
+    if (url.pathname.includes('/api/') || url.hostname.includes('supabase.co')) {
+        return; 
+    }
 
-    if (isApiOrAuth || isViteInternal) {
+    const isViteInternal = url.pathname.startsWith('/@') || url.pathname.startsWith('/src') || url.pathname.includes('node_modules');
+    if (isViteInternal) {
         // Returning nothing here tells the browser to handle the request normally (bypass SW)
         return;
     }
