@@ -163,10 +163,12 @@ test('creates an order through the core orders flow with mocked auth and API res
   await page.getByLabel('Create new order').click();
   await expect(page.getByLabel('Save complete order')).toBeVisible();
 
-  await page.getByLabel('Select client').selectOption('101');
+  await page.getByPlaceholder('Type client name...').fill('Aisha');
+  await page.getByRole('button', { name: /Aisha Khan/ }).click();
   await page.getByLabel('Select order status').selectOption('1');
   await page.getByLabel('Order design value').fill('250');
-  await page.getByLabel('Select service').selectOption('11');
+  await page.getByPlaceholder('Search service...').fill('Flex');
+  await page.getByRole('button', { name: /Flex Banner/ }).click();
   await page.getByRole('spinbutton', { name: 'Service quantity' }).fill('2');
   await page.getByRole('spinbutton', { name: 'Service amount' }).fill('240');
   await page.getByLabel('Add service line').click();

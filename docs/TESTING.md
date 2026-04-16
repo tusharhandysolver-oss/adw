@@ -1,37 +1,40 @@
-# Testing
+# Testing Guide
 
-This project now uses:
+This project includes both **Unit Tests** and **End-to-End (E2E) Tests** to ensure code quality and prevent regressions.
 
-- `Vitest` + `Testing Library` for unit tests and UI integration tests.
-- `Playwright` for browser-level end-to-end tests.
+## Types of Tests
 
-## Commands
+### 1. Unit Tests (`tests/unit/`)
+Unit tests focus on individual components and functions, mocking out external dependencies (like Firebase and API calls) to ensure deterministic results.
 
-- `npm test` runs the Vitest suite once.
-- `npm run test:e2e` builds the app and runs the Playwright browser flow.
-- `npm run lint` runs TypeScript type-checking.
+- **`App.orders.test.tsx`**: Tests the `App` component's order fetching, rendering, filtering, pagination, and user interactions without a real backend.
+- **`OrderDrawer.test.tsx`**: Validates the logic within the creation and editing drawer for orders. Covers step-by-step validations, draft services/payments additions, and quick-add features (like auto-adding a new client).
+- **`OrderTable.test.tsx`**: Ensures the table correctly groups and displays orders, handles sorting/filtering UI interactions, and properly triggers edit/create actions.
+- **`orderCalculations.test.ts`**: Verifies the pure business logic functions (`computeOrderBalance`, `computeOrderTotals`, etc.) ensuring no miscalculations in payments or service totals.
 
-## What Each Test Covers
+### 2. E2E Tests (`tests/e2e/`)
+End-to-End tests simulate a real user opening the browser and interacting with the UI.
 
-- `tests/unit/orderCalculations.test.ts`
-  Covers the extracted order pricing and totals business logic.
-- `tests/unit/OrderTable.test.tsx`
-  Covers order table rendering, empty state, and edit/download actions.
-- `tests/unit/OrderDrawer.test.tsx`
-  Covers the order drawer create flow, quick-add client flow, draft services, draft payments, totals, and save guardrails.
-- `tests/unit/App.orders.test.tsx`
-  Covers the authenticated orders screen flow in the app shell, including initial order loading, filtering, opening the drawer, editing, and invoice wiring.
-- `tests/e2e/orders.spec.ts`
-  Covers the main order flow in a real browser with mocked auth and mocked `/api/*` routes.
+- **`orders.spec.ts`**: Runs against the compiled React app using Playwright. It mocks the API at the network level (`page.route`), allowing us to test the entire user workflow (authentication, viewing orders, creating a new order, adding services, and payments) without mutating real database data.
 
-## Mocking Strategy
+## Running the Tests
 
-- Auth is mocked in unit tests and stubbed through `window.__ADW_TEST_AUTH__` in Playwright.
-- Network calls are mocked through the `api` module in unit tests and with Playwright route interception in e2e.
-- Browser APIs such as `matchMedia`, `ResizeObserver`, `scrollTo`, and `URL.createObjectURL` are mocked in `tests/setup/vitest.setup.ts`.
-- PDF generation is mocked in unit tests so tests only verify the integration wiring.
+We've setup NPM scripts to make running tests easy:
 
-## Fixtures
+### Run Unit Tests
+To run the Vitest unit tests (with DOM testing library):
+```bash
+npm test
+```
 
-- Shared deterministic order fixtures live in `tests/fixtures/orders.ts`.
-- The shared `createApiMock` helper in `tests/fixtures/makeApiMock.ts` provides a stable mocked API surface for unit tests.
+### Run End-to-End Tests
+To build the application and run Playwright E2E tests:
+```bash
+npm run test:e2e
+```
+
+### Run Linter
+To check for static type errors using TypeScript:
+```bash
+npm run lint
+```

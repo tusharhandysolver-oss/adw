@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrderDrawer } from '../../src/components/OrderDrawer';
 import { createApiMock } from '../fixtures/makeApiMock';
+import type { Payment, OrderService } from '../../src/types';
 
 vi.mock('motion/react', async () => {
   const React = await import('react');
@@ -61,7 +62,7 @@ describe('OrderDrawer', () => {
     );
 
     await waitFor(() => expect(api.getClients).toHaveBeenCalled());
-    await user.click(screen.getByLabelText('Toggle quick add client'));
+    await user.click(screen.getByTitle('Quick Add Client'));
     await user.type(screen.getByLabelText('Quick client full name'), 'Neha Sharma');
     await user.type(screen.getByLabelText('Quick client phone'), '9000000003');
     await user.click(screen.getByLabelText('Save quick client'));
@@ -82,17 +83,25 @@ describe('OrderDrawer', () => {
     const { api } = await import('../../src/services/api');
     const createdServices: Array<{ amount: number }> = [];
     const createdPayments: Array<{ amount: number }> = [];
+    const addOrderServiceMock = vi.mocked(api.addOrderService);
+    const addPaymentMock = vi.mocked(api.addPayment);
+    const getOrderServicesMock = vi.mocked(api.getOrderServices);
+    const getOrderPaymentsMock = vi.mocked(api.getOrderPayments);
 
-    api.addOrderService.mockImplementation(async (_orderId: number, payload: { amount: number }) => {
+    addOrderServiceMock.mockImplementation(async (_orderId: number, payload: { amount: number }) => {
       createdServices.push(payload);
       return { id: 9901 };
     });
-    api.addPayment.mockImplementation(async (payload: { amount: number }) => {
+    addPaymentMock.mockImplementation(async (payload: { amount: number }) => {
       createdPayments.push(payload);
       return { id: 8801 };
     });
-    api.getOrderServices.mockImplementation(async (orderId: number) => (orderId === 601 ? createdServices : []));
-    api.getOrderPayments.mockImplementation(async (orderId: number) => (orderId === 601 ? createdPayments : []));
+    getOrderServicesMock.mockImplementation(
+      async (orderId: number) => (orderId === 601 ? (createdServices as OrderService[]) : [])
+    );
+    getOrderPaymentsMock.mockImplementation(
+      async (orderId: number) => (orderId === 601 ? (createdPayments as Payment[]) : [])
+    );
 
     render(
       <OrderDrawer
@@ -106,12 +115,17 @@ describe('OrderDrawer', () => {
 
     await waitFor(() => expect(api.getClients).toHaveBeenCalled());
 
-    await user.selectOptions(screen.getByLabelText('Select client'), '101');
+    const clientInput = screen.getByPlaceholderText('Type client name... (Press Enter to Quick Add)');
+    await user.type(clientInput, 'Aisha');
+    await user.click(screen.getByText('Aisha Khan'));
+    
     await user.selectOptions(screen.getByLabelText('Select order status'), '1');
     await user.clear(screen.getByLabelText('Order design value'));
     await user.type(screen.getByLabelText('Order design value'), '250');
 
-    await user.selectOptions(screen.getByLabelText('Select service'), '11');
+    const serviceInput = screen.getByPlaceholderText('Search service... (Enter to Add)');
+    await user.type(serviceInput, 'Flex');
+    await user.click(screen.getByText('Flex Banner'));
     await user.clear(screen.getByLabelText('Service quantity'));
     await user.type(screen.getByLabelText('Service quantity'), '2');
     fireEvent.change(screen.getByLabelText('Service amount'), { target: { value: '240' } });

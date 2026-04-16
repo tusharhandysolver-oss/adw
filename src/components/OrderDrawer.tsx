@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Order, Client, OrderStatus, Service, QuantityUnit, Payment, User, OrderService } from '../types';
-import { X, Receipt, Plus, UserPlus, Trash2, CreditCard, Calendar as CalendarIcon } from 'lucide-react';
+import { X, Receipt, Plus, UserPlus, Trash2, CreditCard, Calendar as CalendarIcon, Search, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { api } from '../services/api';
 import { format } from 'date-fns';
@@ -38,7 +38,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     quantity_unit: 0,
     description: '',
     amount: 0,
-    pricing_type: 1 // 1: Flat, 2: Service Based
+    pricing_type: 1 // 1: Service Based, 2: Flat Amount
   });
 
   const [orderForm, setOrderForm] = useState({
@@ -80,6 +80,25 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     received_by: 0,
     description: ''
   });
+
+  // Searchable Client logic
+  const [showClientDropdown, setShowClientDropdown] = useState(false);
+  const [showServiceDropdown, setShowServiceDropdown] = useState(false);
+  const clientSearchRef = useRef<HTMLDivElement>(null);
+  const serviceSearchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (clientSearchRef.current && !clientSearchRef.current.contains(event.target as Node)) {
+        setShowClientDropdown(false);
+      }
+      if (serviceSearchRef.current && !serviceSearchRef.current.contains(event.target as Node)) {
+        setShowServiceDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const fetchOrderData = useCallback(async () => {
     const currentOrderId = savedOrder?.id || order?.id;
@@ -125,6 +144,13 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       order_date: order?.order_date || new Date().toISOString()
     }));
 
+    if (order && clients.length > 0) {
+      const c = clients.find(cl => cl.id === order.client_id);
+      if (c && !clientFilter) {
+        setClientFilter(c.organisation || c.full_name);
+      }
+    }
+
     setSavedOrder(order);
     setIsOrderDetailsSaved(Boolean(order?.id));
     setIsServicesSaved(Boolean(order?.id));
@@ -138,7 +164,16 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const handleAddOrderService = async () => {
     if (!newOS.services_id) return;
-    const payload = getComputedServiceValues(newOS);
+    
+    // $model logic: Sync Unit and Rate to mii_services if master is empty
+    const payload = { ...newOS };
+    const s = services.find(sv => sv.id === payload.services_id);
+    
+    if (s && ((payload.quantity_unit && !s.unit) || (payload.rate && !s.rate))) {
+      const updatedMaster = { ...s, unit: s.unit || payload.quantity_unit, rate: s.rate || payload.rate };
+      await api.updateService(s.id, updatedMaster);
+    }
+
     const selectedService = services.find(s => s.id === payload.services_id);
     const unitName = units.find(u => u.id === payload.quantity_unit)?.name || '';
 
@@ -281,6 +316,44 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     }
   };
 
+  const handleClientKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const filtered = clients.filter(c => {
+        const query = clientFilter.toLowerCase();
+        return [c.full_name, c.organisation, c.email, c.phone]
+          .filter(Boolean)
+          .some(field => field.toLowerCase().includes(query));
+      });
+
+      if (filtered.length === 0 || (filtered.length > 0 && clientFilter.trim() !== "")) {
+        // If no direct match or user wants to add new
+        setNewClient(prev => ({ ...prev, full_name: clientFilter }));
+        setIsQuickAddClient(true);
+        setShowClientDropdown(false);
+      }
+    }
+  };
+
+  const handleServiceKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const filtered = services.filter(s => 
+        s.name.toLowerCase().includes(serviceFilter.toLowerCase())
+      );
+
+      // If no exact match or user wants to add new based on search
+      if (filtered.length === 0 || (filtered.length > 0 && serviceFilter.trim() !== "")) {
+        setQuickService(prev => ({ 
+          ...prev, 
+          name: serviceFilter 
+        }));
+        setIsQuickAddServiceOpen(true);
+        setShowServiceDropdown(false);
+      }
+    }
+  };
+
   const handleUpdateStatus = async (statusId: number) => {
     setOrderForm(prev => ({ ...prev, status_id: statusId }));
   };
@@ -397,6 +470,20 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const totalPaymentsAmount = computeOrderTotals(displayedOrderPayments);
   const balance = computeOrderBalance(totalServicesAmount, totalPaymentsAmount);
 
+  const filteredClientsList = Array.isArray(clients) ? clients.filter(c => {
+    const query = clientFilter.toLowerCase();
+    if (!query) return true;
+    return [c.full_name, c.organisation, c.email, c.phone]
+      .filter(Boolean)
+      .some(field => field.toLowerCase().includes(query));
+  }) : [];
+
+  const filteredServicesList = Array.isArray(services) ? services.filter(s => {
+    const query = serviceFilter.toLowerCase();
+    if (!query) return true;
+    return s.name.toLowerCase().includes(query);
+  }) : [];
+
   const formatOrderService = (os: OrderService) => {
     const serviceName = os.service_details?.name || os.service_name || 'Service';
     const unitName = os.unit_details?.name || os.unit_name || units.find(u => u.id === os.quantity_unit)?.name || '';
@@ -406,19 +493,36 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const getComputedServiceValues = (os: typeof newOS) =>
     computeServiceValues(os, services.find(s => s.id === os.services_id)?.rate);
 
-  // Pricing logic for UI preview
+  // Pricing logic for UI preview based on specific breakdown rules
   useEffect(() => {
     if (!newOS.services_id) return;
     
-    const nextValues = computeServiceValues(
-      newOS,
-      services.find(s => s.id === newOS.services_id)?.rate
-    );
+    const serviceMaster = services.find(s => s.id === newOS.services_id);
+    const masterRate = serviceMaster?.rate || 0;
+    
+    const currentRate = Number(newOS.rate) || 0;
+    const currentAmount = Number(newOS.amount) || 0;
+    const qty = Number(newOS.quantity) || 0;
 
-    if (nextValues.rate !== newOS.rate || nextValues.amount !== newOS.amount) {
-      setNewOS(prev => ({ ...prev, rate: nextValues.rate, amount: nextValues.amount }));
+    let finalRate = currentRate;
+    let finalAmount = currentAmount;
+
+    if (Number(newOS.pricing_type) === 1) { // SERVICE BASED
+      // Always recalculate amount based on Rate * Qty
+      finalRate = currentRate || masterRate;
+      finalAmount = Number((finalRate * qty).toFixed(2));
+    } else if (Number(newOS.pricing_type) === 2) { // FLAT AMOUNT
+      // Only pull master rate if current rate is 0, do not force amount calculation
+      if (currentRate === 0 && masterRate > 0) {
+        finalRate = masterRate;
+      }
+      // Amount is manual, keep as is
     }
-  }, [newOS.services_id, newOS.pricing_type, newOS.quantity, newOS.rate, newOS.amount, services]);
+
+    if (finalRate !== newOS.rate || finalAmount !== newOS.amount) {
+      setNewOS(prev => ({ ...prev, rate: finalRate, amount: finalAmount }));
+    }
+  }, [newOS.services_id, newOS.pricing_type, newOS.quantity, newOS.rate, services]);
 
   return (
     <>
@@ -458,43 +562,63 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
             <div className="grid gap-4">
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                 <div className="space-y-3">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Client</label>
-                  <div className="flex items-center gap-2">
-                    <div className="space-y-2 w-full">
-                      <input
-                        type="search"
-                        aria-label="Search clients"
-                        placeholder="Search clients..."
-                        className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Search or Select Client</label>
+                  <div className="flex items-center gap-2 relative" ref={clientSearchRef}>
+                    <div className="relative flex-1">
+                      <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                        <Search className="w-4 h-4" />
+                      </div>
+                      <input 
+                        type="text"
+                        placeholder="Type client name... (Press Enter to Quick Add)"
+                        className="w-full pl-10 pr-4 py-3 text-sm bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand-orange/20 focus:border-brand-orange transition-all outline-none"
                         value={clientFilter}
-                        onChange={(e) => setClientFilter(e.target.value)}
+                        onFocus={() => setShowClientDropdown(true)}
+                        onChange={(e) => {
+                          setClientFilter(e.target.value);
+                          setShowClientDropdown(true);
+                        }}
+                        onKeyDown={handleClientKeyDown}
                       />
-                      <select
-                        aria-label="Select client"
-                        className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
-                        value={orderForm.client_id}
-                        onChange={(e) => setOrderForm({ ...orderForm, client_id: Number(e.target.value) })}
-                      >
-                        <option value={0}>Select client</option>
-                        {Array.isArray(clients) && clients
-                          .filter(c => {
-                            const query = clientFilter.toLowerCase();
-                            if (!query) return true;
-                            return [c.full_name, c.organisation, c.email, c.phone]
-                              .filter(Boolean)
-                              .some(field => field.toLowerCase().includes(query));
-                          })
-                          .map(c => (
-                            <option key={c.id} value={c.id}>{c.full_name} ({c.organisation || 'No Org'})</option>
-                          ))}
-                      </select>
+                      
+                      {showClientDropdown && (
+                        <div 
+                          className="absolute z-[60] left-0 right-0 mt-2 bg-white border border-gray-100 rounded-2xl shadow-2xl max-h-[300px] overflow-y-auto overflow-x-hidden py-2"
+                        >
+                          {filteredClientsList.length > 0 ? (
+                            filteredClientsList.map(c => (
+                              <button
+                                key={c.id}
+                                onClick={() => {
+                                  setOrderForm({ ...orderForm, client_id: c.id });
+                                  setClientFilter(c.organisation || c.full_name);
+                                  setShowClientDropdown(false);
+                                }}
+                                className={`w-full text-left px-4 py-3 hover:bg-orange-50 transition-colors flex items-center justify-between group ${orderForm.client_id === c.id ? 'bg-orange-50/50' : ''}`}
+                              >
+                                <div>
+                                  <p className="font-bold text-gray-900 text-sm group-hover:text-brand-orange transition-colors">
+                                    {c.full_name}
+                                  </p>
+                                  <p className="text-xs text-gray-500">{c.organisation || 'Personal'} • {c.phone || 'No Phone'}</p>
+                                </div>
+                                {orderForm.client_id === c.id && <Check className="w-4 h-4 text-brand-orange" />}
+                              </button>
+                            ))
+                          ) : (
+                            <div className="px-4 py-6 text-center">
+                              <p className="text-sm text-gray-500 mb-2">No clients found matching "{clientFilter}"</p>
+                              <p className="text-xs font-bold text-brand-orange">Press Enter to Quick Add</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <button 
                       onClick={() => setIsQuickAddClient(!isQuickAddClient)}
-                      aria-label="Toggle quick add client"
-                      className="p-3 text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors"
+                      className={`p-3 rounded-xl transition-all shadow-sm ${isQuickAddClient ? 'bg-brand-orange text-white' : 'bg-brand-orange-light/30 text-brand-orange hover:bg-brand-orange/10'}`}
                       title="Quick Add Client"
-                    >
+                      >
                       <UserPlus className="w-4 h-4" />
                     </button>
                   </div>
@@ -614,40 +738,66 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                       {/* Entry Row */}
                       <tr className="bg-orange-50/50">
                         <td className="px-2 sm:px-4 py-4 w-1/2">
-                          <div className="space-y-3">
-                            <div className="flex flex-col gap-2 w-full">
-                              <input
-                                type="search"
-                                aria-label="Search services"
-                                placeholder="Search services..."
-                                className="w-full text-xs border border-gray-200 rounded-lg p-2 bg-white"
-                                value={serviceFilter}
-                                onChange={(e) => setServiceFilter(e.target.value)}
-                              />
+                          <div className="space-y-3" ref={serviceSearchRef}>
+                            <div className="flex flex-col gap-2 w-full relative">
                               <div className="flex items-center gap-2">
-                                <select 
-                                  ref={serviceSelectRef}
-                                  aria-label="Select service"
-                                  className="flex-1 text-xs border border-gray-200 rounded-lg p-2 focus:border-brand-orange bg-white"
-                                  value={newOS.services_id}
-                                  onChange={(e) => {
-                                    const sid = Number(e.target.value);
-                                    const s = services.find(sv => sv.id === sid);
-                                    setNewOS({ ...newOS, services_id: sid, quantity_unit: s?.unit || 0, rate: s?.rate || 0 });
-                                  }}
-                                >
-                                  <option value={0}>Select Service...</option>
-                                  {Array.isArray(services) && services
-                                    .filter(s => {
-                                      const query = serviceFilter.toLowerCase();
-                                      if (!query) return true;
-                                      return s.name.toLowerCase().includes(query);
-                                    })
-                                    .map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                </select>
+                                <div className="relative flex-1">
+                                  <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400">
+                                    <Search className="w-3.5 h-3.5" />
+                                  </div>
+                                  <input
+                                    type="text"
+                                    placeholder="Search service... (Enter to Add)"
+                                    className="w-full pl-8 pr-3 py-2 text-xs border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-brand-orange/20 focus:border-brand-orange outline-none transition-all"
+                                    value={serviceFilter}
+                                    onFocus={() => setShowServiceDropdown(true)}
+                                    onChange={(e) => {
+                                      setServiceFilter(e.target.value);
+                                      setShowServiceDropdown(true);
+                                    }}
+                                    onKeyDown={handleServiceKeyDown}
+                                  />
+
+                                  {showServiceDropdown && (
+                                    <div className="absolute z-[70] left-0 right-0 mt-1 bg-white border border-gray-100 rounded-xl shadow-2xl max-h-[250px] overflow-y-auto py-1">
+                                      {filteredServicesList.length > 0 ? (
+                                        filteredServicesList.map(s => (
+                                          <button
+                                            key={s.id}
+                                            onClick={() => {
+                                              setNewOS({ 
+                                                ...newOS, 
+                                                services_id: s.id, 
+                                                quantity_unit: s.unit || 0, 
+                                                rate: s.rate || 0 
+                                              });
+                                              setServiceFilter(s.name);
+                                              setShowServiceDropdown(false);
+                                            }}
+                                            className={`w-full text-left px-3 py-2.5 hover:bg-orange-50 transition-colors flex items-center justify-between group ${newOS.services_id === s.id ? 'bg-orange-50/50' : ''}`}
+                                          >
+                                            <div>
+                                              <p className="font-bold text-gray-900 text-xs group-hover:text-brand-orange">
+                                                {s.name}
+                                              </p>
+                                              <p className="text-[10px] text-gray-500">Rate: ₹{s.rate} • {units.find(u => u.id === s.unit)?.name || 'unit'}</p>
+                                            </div>
+                                            {newOS.services_id === s.id && <Check className="w-3 h-3 text-brand-orange" />}
+                                          </button>
+                                        ))
+                                      ) : (
+                                        <div className="px-3 py-4 text-center">
+                                          <p className="text-[11px] text-gray-500 mb-1">No services found</p>
+                                          <p className="text-[10px] font-bold text-brand-orange uppercase">Press Enter to Quick Add</p>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+
                                 <button
                                 type="button"
-                                onClick={() => setIsQuickAddServiceOpen(prev => !prev)}
+                                onClick={() => setIsQuickAddServiceOpen(!isQuickAddServiceOpen)}
                                 aria-label="Toggle quick add service"
                                 className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-brand-orange hover:bg-brand-orange/10 transition-colors"
                                 title="Quick Add Service"
@@ -726,8 +876,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 value={newOS.pricing_type}
                                 onChange={(e) => setNewOS({...newOS, pricing_type: Number(e.target.value)})}
                               >
-                                <option value={1}>Flat Amount</option>
-                                <option value={2}>Service Based</option>
+                                <option value={1}>Service Based</option>
+                                <option value={2}>Flat Amount</option>
                               </select>
                               <select 
                                 aria-label="Service quantity unit"
@@ -767,6 +917,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                             step="0.01" 
                             aria-label="Service amount"
                             className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center font-bold text-brand-orange" 
+                            readOnly={newOS.pricing_type === 1}
                             value={newOS.amount} 
                             onChange={(e) => setNewOS({...newOS, amount: Number(e.target.value)})} 
                           />
@@ -791,7 +942,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                               {os.description && <p className="text-xs text-gray-500 mt-1">{os.description}</p>}
                               <div className="flex flex-wrap items-center gap-2 mt-2">
                                 <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-1 rounded uppercase font-bold tracking-wider">
-                                  {os.pricing_type === 1 ? 'Flat' : 'Service'}
+                                  {os.pricing_type === 1 ? 'Service' : 'Flat'}
                                 </span>
                                 {unitName && <span className="text-[10px] text-gray-400 font-medium">{unitName}</span>}
                               </div>

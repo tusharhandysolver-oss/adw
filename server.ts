@@ -111,19 +111,15 @@ async function startServer() {
       await supabase.from('mii_services').update({ unit: quantityUnit }).eq('id', serviceId);
     }
 
-    if (pricingType === 1) {
-      if (!finalRate && master.rate) {
+    if (pricingType === 1) { // SERVICE BASED (Qty * Rate)
+      if (!finalRate && master.rate) { // If rate missing, take service master rate
         finalRate = Number(master.rate);
       }
-      if (!finalAmount && finalRate && qty) {
-        finalAmount = Math.round(finalRate * qty * 100) / 100;
-      }
-    } else if (pricingType === 2) {
-      if (!finalRate && finalAmount && qty) {
+      finalAmount = Math.round(finalRate * qty * 100) / 100;
+    } else if (pricingType === 2) { // FLAT AMOUNT (Manual)
+      // Keep finalAmount as passed from client
+      if (!finalRate && finalAmount && qty > 0) { // If rate missing, derive for reporting
         finalRate = Math.round((finalAmount / qty) * 100) / 100;
-      }
-      if (!finalAmount && finalRate && qty) {
-        finalAmount = Math.round(finalRate * qty * 100) / 100;
       }
     }
 
