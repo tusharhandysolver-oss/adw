@@ -472,8 +472,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const displayedOrderServices = mode === 'create' ? draftOrderServices : orderServices;
   const displayedOrderPayments = mode === 'create' ? draftPayments : orderPayments;
 
-  const totalServicesAmount = computeOrderTotals(displayedOrderServices);
-  const totalPaymentsAmount = computeOrderTotals(displayedOrderPayments);
+  const totalServicesAmount = computeOrderTotals(Array.isArray(displayedOrderServices) ? displayedOrderServices : []);
+  const totalPaymentsAmount = computeOrderTotals(Array.isArray(displayedOrderPayments) ? displayedOrderPayments : []);
   const balance = computeOrderBalance(totalServicesAmount, totalPaymentsAmount);
 
   const filteredClientsList = Array.isArray(clients) ? clients.filter(c => {

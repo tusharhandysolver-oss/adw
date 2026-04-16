@@ -61,7 +61,7 @@ async function startServer() {
   app.use(cors());
   app.use(express.json());
 
-  const PORT = 3000;
+  const PORT = process.env.PORT || 3007;
 
   const recalculateOrderTotals = async (orderId: number) => {
     const { data: serviceRows, error: serviceError } = await supabase
@@ -299,37 +299,23 @@ async function startServer() {
       const { data, error } = await supabase
         .from('mii_orders_services')
         .select(`
-          id, orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type, 
-          service:mii_services!services_id(name),
-          unit:mii_quantity_unit!quantity_unit(name)
+          *,
+          service:mii_services(name),
+          unit:mii_quantity_unit(name)
         `)
         .eq('orders_id', Number(orderId));
 
-      if (error || !data) {
-        console.warn(`⚠️ Join failed or no data for Order #${orderId}:`, error?.message);
-        // Fallback: return plain rows if join fails so frontend doesn't crash
-        const { data: fallbackData, error: fallbackError } = await supabase
-          .from('mii_orders_services')
-          .select('*')
-          .eq('orders_id', Number(orderId));
-        
-        if (fallbackError) throw fallbackError;
-        const fallbackRows = (fallbackData || []).map((row: any) => ({
-          ...row,
-          quantity: Number(row.quantity ?? 1),
-          rate: Number(row.rate ?? 0),
-          amount: Number(row.amount ?? 0),
-          service_name: 'Unknown Service',
-          unit_name: 'Unit'
-        }));
-        return res.json(fallbackRows);
+      if (error) {
+        console.error(`❌ Supabase Fetch Error (Order #${orderId}):`, error.message);
+        return res.status(500).json({ error: error.message });
       }
 
-      const services = data.map((row: any) => ({
+      const services = (data || []).map((row: any) => ({
         ...row,
-        quantity: Number(row.quantity || 1),
-        rate: Number(row.rate || 0),
-        amount: Number(row.amount || 0),
+        // Use ?? to ensure 0 stays 0, and only null/undefined becomes default
+        quantity: Number(row.quantity ?? 1),
+        rate: Number(row.rate ?? 0),
+        amount: Number(row.amount ?? 0),
         service_name: row.service?.name || 'Unknown Service',
         unit_name: row.unit?.name || 'Unit'
       }));

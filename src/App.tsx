@@ -92,34 +92,17 @@ export default function App() {
       setOrderPages(o.pages || 1);
       setOrderTotal(o.total || (o.data ? o.data.length : o.length || 0));
       
-      fetchShopStats(1);
+      if (o.stats) setShopStats(o.stats);
     } catch (error) {
       console.error("Error fetching data:", error);
     }
   }, []);
 
-  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1, filters = {}) => {
+  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1) => {
     try {
-      // Pass all active filters to the API
-      const params = {
-        shop_no,
-        page,
-        search: searchQuery,
-        statuses: statusFilter.join(','),
-        time: timeFilter,
-        from: dateRange.from,
-        to: dateRange.to,
-        ...filters
-      };
-      
-      const res = await api.getOrders(params.shop_no, params.page, params);
+      const res = await api.getOrders(shop_no, page);
       const pageOrders = res.data || res;
       setOrders(pageOrders);
-      
-      if (res.stats) {
-        setShopStats(res.stats);
-      }
-
       if (shop_no === 2) {
         setEmeraldPage(page);
         setEmeraldPages(res.pages || 1);
@@ -129,10 +112,12 @@ export default function App() {
         setOrderPages(res.pages || 1);
         setOrderTotal(res.total || (pageOrders.length || 0));
       }
+
+      fetchShopStats(shop_no || 1);
     } catch (error) {
       console.error('Error fetching orders page:', error);
     }
-  }, [searchQuery, statusFilter, timeFilter, dateRange]);
+  }, []);
 
   const syncCurrentUser = useCallback(async () => {
     if (!user) return;
