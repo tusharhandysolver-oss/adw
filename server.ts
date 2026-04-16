@@ -11,12 +11,13 @@ const __dirname = path.dirname(__filename);
 
 // Force loading .env from the absolute directory of the server file
 // Only load from .env file if we are in a local development environment
-if (process.env.NODE_ENV !== 'production') {
-  dotenv.config({ path: path.resolve(__dirname, '.env'), override: true });
+if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: path.join(process.cwd(), '.env'), override: true });
 }
 
 console.log("🔍 DEBUG: Checking Environment Variables...");
 console.log("NODE_ENV:", process.env.NODE_ENV);
+console.log("CWD:", process.cwd());
 console.log("SUPABASE_URL configured:", !!(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL));
 console.log("SERVICE_ROLE_KEY configured:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -61,7 +62,11 @@ async function startServer() {
   app.use(cors());
   app.use(express.json());
 
-  const PORT = process.env.PORT || 3007;
+  // Port selection: CLI argument (--port) > Env Var (PORT) > Default (3007)
+  const args = process.argv.slice(2);
+  const portArgIdx = args.indexOf('--port');
+  const cliPort = portArgIdx !== -1 ? parseInt(args[portArgIdx + 1], 10) : NaN;
+  const initialPort = !isNaN(cliPort) ? cliPort : (Number(process.env.PORT) || 3007);
 
   const recalculateOrderTotals = async (orderId: number) => {
     const { data: serviceRows, error: serviceError } = await supabase
@@ -1073,11 +1078,16 @@ async function startServer() {
     res.status(204).send();
   });
 
+  // API 404 Guard: Ensures failed API calls return JSON, not the HTML index page.
+  app.use('/api/*', (req, res) => {
+    res.status(404).json({ error: `Route ${req.originalUrl} not found` });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
+    const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -1091,10 +1101,25 @@ async function startServer() {
     res.status(500).json({ error: err.message || 'Internal Server Error' });
   });
 
-  if (process.env.NODE_ENV !== 'production') {
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`Server running on http://localhost:${PORT}`);
-    });
+  // Permanent Port Conflict Fix: Auto-increment in dev, fail fast in prod.
+  // In Vercel, the app is handled as a serverless function, so we skip listen()
+  if (process.env.NODE_ENV !== 'production' || (process.env.PORT && !process.env.VERCEL)) {
+    const startListening = (port: number) => {
+      const server = app.listen(port, '0.0.0.0')
+        .on('listening', () => {
+          console.log(`✅ Server running on http://localhost:${port} [${process.env.NODE_ENV || 'development'}]`);
+        })
+        .on('error', (err: any) => {
+          if (err.code === 'EADDRINUSE' && process.env.NODE_ENV !== 'production') {
+            console.warn(`⚠️ Port ${port} is in use, trying ${port + 1}...`);
+            startListening(port + 1);
+          } else {
+            console.error('🔥 Server start error:', err);
+            if (process.env.NODE_ENV === 'production') process.exit(1);
+          }
+        });
+    };
+    startListening(initialPort);
   }
 
   return app;
