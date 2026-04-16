@@ -60,13 +60,10 @@ const PAGE_LIMIT = 15;
 async function startServer() {
   const app = express();
   app.use(cors());
-  app.use(express.json());
+  app.use(express.json({ limit: '10mb' }));
 
-  // Port selection: CLI argument (--port) > Env Var (PORT) > Default (3007)
-  const args = process.argv.slice(2);
-  const portArgIdx = args.indexOf('--port');
-  const cliPort = portArgIdx !== -1 ? parseInt(args[portArgIdx + 1], 10) : NaN;
-  const initialPort = !isNaN(cliPort) ? cliPort : (Number(process.env.PORT) || 3007);
+  // Create an API router to handle all /api routes independently of the prefix
+  const apiRouter = express.Router();
 
   const recalculateOrderTotals = async (orderId: number) => {
     const { data: serviceRows, error: serviceError } = await supabase
@@ -139,7 +136,7 @@ async function startServer() {
     };
   };
 
-  app.get('/api/clients', async (req, res) => {
+  apiRouter.get('/clients', async (req, res) => {
     try {
       const search = (req.query.search as string || '').trim();
       const isAll = req.query.all === 'true';
@@ -174,7 +171,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/clients', async (req, res) => {
+  apiRouter.post('/clients', async (req, res) => {
     console.log('📝 Attempting to create client in DB:', SUPABASE_URL?.substring(0, 25));
     console.log('📦 Client Data:', req.body);
     try {
@@ -209,7 +206,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/statuses', async (req, res) => {
+  apiRouter.get('/statuses', async (req, res) => {
     try {
       const { data, error } = await supabase.from('mii_order_status').select('*').order('position');
       if (error) throw error;
@@ -220,7 +217,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/units', async (req, res) => {
+  apiRouter.get('/units', async (req, res) => {
     try {
       const { data, error } = await supabase.from('mii_quantity_unit').select('*');
       if (error) throw error;
@@ -231,7 +228,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/services', async (req, res) => {
+  apiRouter.get('/services', async (req, res) => {
     try {
       const search = (req.query.search as string || '').trim();
       const isAll = req.query.all === 'true';
@@ -262,7 +259,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/services', async (req, res) => {
+  apiRouter.post('/services', async (req, res) => {
     try {
       const { name, rate, unit } = req.body;
       const { data, error } = await supabase.from('mii_services').insert([{ name, rate, unit }]).select();
@@ -275,7 +272,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/services/:id', async (req, res) => {
+  apiRouter.patch('/services/:id', async (req, res) => {
     try {
       const { id } = req.params;
       const { name, rate, unit } = req.body;
@@ -287,7 +284,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/services/:id', async (req, res) => {
+  apiRouter.delete('/services/:id', async (req, res) => {
     try {
       const { id } = req.params;
       const { error } = await supabase.from('mii_services').delete().eq('id', Number(id));
@@ -298,7 +295,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/orders/:orderId/services', async (req, res) => {
+  apiRouter.get('/orders/:orderId/services', async (req, res) => {
     try {
       const { orderId } = req.params;
       const { data, error } = await supabase
@@ -331,7 +328,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/orders/:orderId/services', async (req, res) => {
+  apiRouter.post('/orders/:orderId/services', async (req, res) => {
     try {
       const { orderId } = req.params;
       const { services_id, quantity, rate, quantity_unit, description, amount, pricing_type } = req.body;
@@ -368,7 +365,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/orders/services/:id', async (req, res) => {
+  apiRouter.patch('/orders/services/:id', async (req, res) => {
     try {
       const { id } = req.params;
       const { services_id, quantity, rate, quantity_unit, description, amount, pricing_type } = req.body;
@@ -407,7 +404,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/orders/services/:id', async (req, res) => {
+  apiRouter.delete('/orders/services/:id', async (req, res) => {
     try {
       const { id } = req.params;
       const { data: service, error: serviceError } = await supabase
@@ -427,7 +424,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/orders', async (req, res) => {
+  apiRouter.get('/orders', async (req, res) => {
     try {
       const shop_no = req.query.shop_no as string | undefined;
       const search = req.query.search as string | undefined;
@@ -515,7 +512,7 @@ async function startServer() {
   });
 
   // New Endpoint for Correct KPI Totals
-  app.get('/api/orders/stats/:shop_no', async (req, res) => {
+  apiRouter.get('/orders/stats/:shop_no', async (req, res) => {
     try {
       const { shop_no } = req.params;
       console.log(`📊 Fetching stats for shop: ${shop_no}`);
@@ -542,7 +539,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/orders/all', async (req, res) => {
+  apiRouter.get('/orders/all', async (req, res) => {
     try {
       const isAll = req.query.all === 'true';
       const page = parseInt(req.query.page as string) || 1;
@@ -585,7 +582,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/orders', async (req, res) => {
+  apiRouter.post('/orders', async (req, res) => {
     try {
       const { order_date, client_id, amount, advance, due_date, design_value, status_id, shop_no } = req.body;
       const balance = Number(amount || 0) - Number(advance || 0);
@@ -611,7 +608,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/orders/:id', async (req, res) => {
+  apiRouter.patch('/orders/:id', async (req, res) => {
     try {
       const { id } = req.params;
       const updates: any = { ...req.body };
@@ -649,7 +646,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/orders/:id', async (req, res) => {
+  apiRouter.delete('/orders/:id', async (req, res) => {
     try {
       const { id } = req.params;
       const [{ error: deleteServicesError }, { error: deletePaymentsError }, { error: deleteOrderError }] = await Promise.all([
@@ -666,7 +663,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/reports/overall', async (req, res) => {
+  apiRouter.get('/reports/overall', async (req, res) => {
     try {
       const page = parseInt(req.query.page as string) || 1;
       const limit = PAGE_LIMIT;
@@ -761,7 +758,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/payments', async (req, res) => {
+  apiRouter.get('/payments', async (req, res) => {
     try {
       const page = parseInt(req.query.page as string) || 1;
       const limit = PAGE_LIMIT;
@@ -797,7 +794,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/orders/:orderId/payments', async (req, res) => {
+  apiRouter.get('/orders/:orderId/payments', async (req, res) => {
     try {
       const { orderId } = req.params;
       const { data, error } = await supabase
@@ -820,7 +817,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/payments', async (req, res) => {
+  apiRouter.post('/payments', async (req, res) => {
     try {
       const { order_id, amount, date, received_by, description } = req.body;
       const { data, error } = await supabase.from('mii_payments_received').insert([
@@ -837,7 +834,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/payments/:id', async (req, res) => {
+  apiRouter.delete('/payments/:id', async (req, res) => {
     try {
       const { id } = req.params;
       const { data: payment, error: paymentError } = await supabase
@@ -857,7 +854,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/users', async (req, res) => {
+  apiRouter.get('/users', async (req, res) => {
     try {
       const { data, error } = await supabase.from('mii_users').select('*');
       if (error) throw error;
@@ -869,7 +866,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/users/sync', async (req, res) => {
+  apiRouter.post('/users/sync', async (req, res) => {
     try {
       const { username, full_name } = req.body;
       if (!username) {
@@ -899,7 +896,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/dashboard/stats', async (req, res) => {
+  apiRouter.get('/dashboard/stats', async (req, res) => {
     try {
       const { data: statuses, error: statusesError } = await supabase
         .from('mii_order_status')
@@ -929,7 +926,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/dashboard/summary', async (req, res) => {
+  apiRouter.get('/dashboard/summary', async (req, res) => {
     try {
       const [payRes, orderRes, clientRes] = await Promise.all([
         supabase.from('mii_payments_received').select('amount'),
@@ -951,7 +948,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/dashboard/top-clients', async (req, res) => {
+  apiRouter.get('/dashboard/top-clients', async (req, res) => {
     try {
       const { data: clients, error: clientsError } = await supabase.from('mii_clients').select('id,full_name,organisation');
       if (clientsError) throw clientsError;
@@ -990,7 +987,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/dashboard/revenue-chart', async (req, res) => {
+  apiRouter.get('/dashboard/revenue-chart', async (req, res) => {
     try {
       const { data: payments, error } = await supabase.from('mii_payments_received').select('amount,date');
       if (error) throw error;
@@ -1023,7 +1020,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/dashboard/overdue', async (req, res) => {
+  apiRouter.get('/dashboard/overdue', async (req, res) => {
     try {
       const page = parseInt(req.query.page as string) || 1;
       const limit = PAGE_LIMIT;
@@ -1072,22 +1069,26 @@ async function startServer() {
     }
   });
 
-  app.use(express.static(path.join(__dirname, 'public')));
-
   app.get('/favicon.ico', (req, res) => {
     res.status(204).send();
   });
 
-  // API 404 Guard: Ensures failed API calls return JSON, not the HTML index page.
-  app.use('/api/*', (req, res) => {
-    res.status(404).json({ error: `Route ${req.originalUrl} not found` });
+  // Mount the API router
+  app.use('/api', apiRouter);
+
+  // API 404 Guard: Catches all unmatched /api routes and returns JSON.
+  app.all('/api/*', (req, res) => {
+    res.status(404).json({ error: `API Route ${req.originalUrl} not found` });
   });
+
+  app.use(express.static(path.join(process.cwd(), 'public')));
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(__dirname, 'dist');
+    // Use process.cwd() for reliable pathing in Vercel
+    const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -1101,13 +1102,17 @@ async function startServer() {
     res.status(500).json({ error: err.message || 'Internal Server Error' });
   });
 
-  // Permanent Port Conflict Fix: Auto-increment in dev, fail fast in prod.
-  // In Vercel, the app is handled as a serverless function, so we skip listen()
-  if (process.env.NODE_ENV !== 'production' || (process.env.PORT && !process.env.VERCEL)) {
+  // Permanent Port Conflict Fix
+  if (!process.env.VERCEL) {
+    const args = process.argv.slice(2);
+    const portArgIdx = args.indexOf('--port');
+    const cliPort = portArgIdx !== -1 ? parseInt(args[portArgIdx + 1], 10) : NaN;
+    const initialPort = !isNaN(cliPort) ? cliPort : (Number(process.env.PORT) || 3007);
+
     const startListening = (port: number) => {
       const server = app.listen(port, '0.0.0.0')
         .on('listening', () => {
-          console.log(`✅ Server running on http://localhost:${port} [${process.env.NODE_ENV || 'development'}]`);
+          console.log(`✅ Server running on port ${port} [${process.env.NODE_ENV}]`);
         })
         .on('error', (err: any) => {
           if (err.code === 'EADDRINUSE' && process.env.NODE_ENV !== 'production') {
@@ -1125,4 +1130,8 @@ async function startServer() {
   return app;
 }
 
-export default startServer();
+const serverPromise = startServer();
+export default async (req: any, res: any) => {
+  const app = await serverPromise;
+  return app(req, res);
+};

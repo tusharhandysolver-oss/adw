@@ -1,8 +1,14 @@
 {
   "version": 2,
+  "functions": {
+    "server.ts": {
+      "runtime": "vercel-node@latest",
+      "includeFiles": "dist/**, public/**"
+    }
+  },
   "rewrites": [
     {
-      "source": "/api/(.*)",
+      "source": "/api/:path*",
       "destination": "/server.ts"
     },
     {

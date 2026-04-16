@@ -110,7 +110,7 @@ export const Dashboard: React.FC = () => {
               Revenue Trend (Last 6 Months)
             </h3>
           </div>
-          <div className="w-full h-[320px] min-h-[320px]" style={{ minWidth: 0 }}>
+          <div className="w-full h-[320px] min-h-[320px] flex flex-col" style={{ minWidth: 0 }}>
             {Array.isArray(revenueData) && revenueData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={revenueData}>

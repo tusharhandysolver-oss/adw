@@ -53,6 +53,20 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [shopStats, setShopStats] = useState({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
 
+  // Define fetchShopStats early to avoid ReferenceErrors in other functions
+  const fetchShopStats = useCallback(async (shop_no: number) => {
+    try {
+      const res = await fetch(`/api/orders/stats/${shop_no}`);
+      if (!res.ok) throw new Error('Failed to fetch stats');
+      const data = await res.json();
+      setShopStats(data);
+    } catch (error) {
+      console.error('Error fetching shop stats:', error);
+      // Fallback to empty stats on error to avoid UI break
+      setShopStats({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
+    }
+  }, []);
+
   // Firebase authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
