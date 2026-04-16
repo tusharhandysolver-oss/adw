@@ -60,6 +60,13 @@ const PAGE_LIMIT = 15;
 async function startServer() {
   const app = express();
   app.use(cors());
+
+  // Vercel Debug Logger: Check Function Logs in Vercel Dashboard
+  app.use((req, res, next) => {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+    next();
+  });
+
   app.use(express.json({ limit: '10mb' }));
 
   // Create an API router to handle all /api routes independently of the prefix
