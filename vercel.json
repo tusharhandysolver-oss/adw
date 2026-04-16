@@ -3,7 +3,6 @@
   "version": 2,
   "functions": {
     "server.ts": {
-      "runtime": "vercel-node@latest",
       "includeFiles": "dist/**, public/**"
     }
   },
