@@ -103,12 +103,18 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const fetchOrderData = useCallback(async () => {
     const currentOrderId = savedOrder?.id || order?.id;
     if (!currentOrderId) return;
-    const [os, op] = await Promise.all([
-      api.getOrderServices(currentOrderId),
-      api.getOrderPayments(currentOrderId)
-    ]);
-    setOrderServices(os);
-    setOrderPayments(op);
+    try {
+      const [os, op] = await Promise.all([
+        api.getOrderServices(currentOrderId),
+        api.getOrderPayments(currentOrderId)
+      ]);
+      setOrderServices(Array.isArray(os) ? os : []);
+      setOrderPayments(Array.isArray(op) ? op : []);
+    } catch (error) {
+      console.error("Failed to fetch order data:", error);
+      setOrderServices([]);
+      setOrderPayments([]);
+    }
   }, [order, savedOrder]);
 
   useEffect(() => {
@@ -948,8 +954,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                               </div>
                             </td>
                             <td className="px-2 sm:px-4 py-4 text-center w-1/6 text-gray-600 font-medium">{os.quantity}</td>
-                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 text-gray-600">₹{os.rate}</td>
-                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 font-bold text-gray-900">₹{os.amount}</td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 text-gray-600">₹{(os.rate || 0).toLocaleString('en-IN')}</td>
+                            <td className="px-2 sm:px-4 py-4 text-center w-1/6 font-bold text-gray-900">₹{(os.amount || 0).toLocaleString('en-IN')}</td>
                             <td className="px-2 sm:px-4 py-4 text-center w-1/12">
                               <button 
                                 onClick={() => handleDeleteOrderService(os.id)} 

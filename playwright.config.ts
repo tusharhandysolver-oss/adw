@@ -8,6 +8,8 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
     headless: true,
+    video: 'retain-on-failure',
+    screenshot: 'only-on-failure',
   },
   webServer: {
     command: 'npm run preview -- --host 127.0.0.1 --port 4173',

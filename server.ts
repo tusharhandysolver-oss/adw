@@ -16,9 +16,9 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 console.log("🔍 DEBUG: Checking Environment Variables...");
-console.log("SUPABASE_URL exists:", !!process.env.SUPABASE_URL);
-console.log("VITE_SUPABASE_URL exists:", !!process.env.VITE_SUPABASE_URL);
-console.log("SERVICE_ROLE_KEY exists:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
+console.log("NODE_ENV:", process.env.NODE_ENV);
+console.log("SUPABASE_URL configured:", !!(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL));
+console.log("SERVICE_ROLE_KEY configured:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -298,17 +298,44 @@ async function startServer() {
       const { orderId } = req.params;
       const { data, error } = await supabase
         .from('mii_orders_services')
-        .select('id, orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type, service:mii_services!services_id(name), unit:mii_quantity_unit!quantity_unit(name)')
+        .select(`
+          id, orders_id, services_id, quantity, rate, quantity_unit, description, amount, pricing_type, 
+          service:mii_services!services_id(name),
+          unit:mii_quantity_unit!quantity_unit(name)
+        `)
         .eq('orders_id', Number(orderId));
-      if (error) throw error;
 
-      const services = (data || []).map((row: any) => ({
+      if (error || !data) {
+        console.warn(`⚠️ Join failed or no data for Order #${orderId}:`, error?.message);
+        // Fallback: return plain rows if join fails so frontend doesn't crash
+        const { data: fallbackData, error: fallbackError } = await supabase
+          .from('mii_orders_services')
+          .select('*')
+          .eq('orders_id', Number(orderId));
+        
+        if (fallbackError) throw fallbackError;
+        const fallbackRows = (fallbackData || []).map((row: any) => ({
+          ...row,
+          quantity: Number(row.quantity ?? 1),
+          rate: Number(row.rate ?? 0),
+          amount: Number(row.amount ?? 0),
+          service_name: 'Unknown Service',
+          unit_name: 'Unit'
+        }));
+        return res.json(fallbackRows);
+      }
+
+      const services = data.map((row: any) => ({
         ...row,
-        service_name: row.service?.name || '',
-        unit_name: row.unit?.name || ''
+        quantity: Number(row.quantity || 1),
+        rate: Number(row.rate || 0),
+        amount: Number(row.amount || 0),
+        service_name: row.service?.name || 'Unknown Service',
+        unit_name: row.unit?.name || 'Unit'
       }));
       res.json(services);
     } catch (err: any) {
+      console.error(`🔥 GET /api/orders/${req.params.orderId}/services Crash:`, err);
       res.status(500).json({ error: err.message });
     }
   });
@@ -412,32 +439,65 @@ async function startServer() {
   app.get('/api/orders', async (req, res) => {
     try {
       const shop_no = req.query.shop_no as string | undefined;
+      const search = req.query.search as string | undefined;
+      const statusFilter = req.query.statuses as string | undefined; // comma separated ids
+      const timeFilter = req.query.time as string | undefined;
+      const fromDate = req.query.from as string | undefined;
+      const toDate = req.query.to as string | undefined;
+
       const page = parseInt(req.query.page as string) || 1;
       const limit = PAGE_LIMIT;
       const offset = (page - 1) * limit;
 
-      let countRequest = supabase.from('mii_orders').select('id', { count: 'exact', head: true });
-      let dataRequest = supabase
-        .from('mii_orders')
-        .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)')
-        .order('order_date', { ascending: false });
+      // Base query for both data and totals
+      const buildBaseQuery = () => {
+        let query = supabase.from('mii_orders').select('*');
+        
+        if (shop_no) query = query.eq('shop_no', Number(shop_no));
+        
+        if (search) {
+          query = query.or(`id.eq.${parseInt(search) || 0},client_full_name.ilike.%${search}%,client_phone.ilike.%${search}%`);
+        }
 
-      if (shop_no) {
-        countRequest = countRequest.eq('shop_no', Number(shop_no));
-        dataRequest = dataRequest.eq('shop_no', Number(shop_no));
-      }
+        if (statusFilter) {
+          const ids = statusFilter.split(',').map(Number);
+          query = query.in('overall_order_status', ids);
+        }
 
-      const [{ count, error: countError }, { data, error: dataError }] = await Promise.all([
-        countRequest,
-        dataRequest.range(offset, offset + limit - 1)
-      ] as any);
-      if (countError) throw countError;
-      
-      // Debugging: Terminal mein check karein ki data aa bhi raha hai ya nahi
-      if (!data || data.length === 0) {
-        console.log(`⚠️ Shop #${shop_no || 'All'}: No orders found in mii_orders table.`);
-      }
+        // Date filtering
+        const now = new Date();
+        if (timeFilter && timeFilter !== 'All') {
+          let start = new Date();
+          let end = new Date();
+          if (timeFilter === 'Today') { start.setHours(0,0,0,0); end.setHours(23,59,59,999); }
+          else if (timeFilter === 'Yesterday') { start.setDate(start.getDate()-1); start.setHours(0,0,0,0); end = new Date(start); end.setHours(23,59,59,999); }
+          // ... apply other time filters
+          query = query.gte('order_date', start.toISOString()).lte('order_date', end.toISOString());
+        } else if (fromDate && toDate) {
+          query = query.gte('order_date', fromDate).lte('order_date', toDate);
+        }
 
+        return query;
+      };
+
+      // 1. Get Totals for the Filtered set
+      const statsQuery = buildBaseQuery().select('amount, advance, balance');
+      const { data: statsData, error: statsError } = await statsQuery;
+      if (statsError) throw statsError;
+
+      const totals = (statsData || []).reduce((acc, curr) => ({
+        totalBilled: acc.totalBilled + (Number(curr.amount) || 0),
+        totalAdvance: acc.totalAdvance + (Number(curr.advance) || 0),
+        totalBalance: acc.totalBalance + (Number(curr.balance) || 0)
+      }), { totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
+
+      // 2. Get Paginated Data
+      let dataRequest = buildBaseQuery()
+        .select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)')
+        .order('order_date', { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      const { data, error: dataError, count } = await dataRequest;
       if (dataError) throw dataError;
 
       const parsedOrders = (data || []).map((o: any) => ({
@@ -448,16 +508,44 @@ async function startServer() {
         status_name: o.status_data?.name || 'Pending',
         client: o.client_data,
         status: o.status_data,
-        items: []
       }));
 
       res.json({
         data: parsedOrders,
-        total: count ?? 0,
+        total: statsData?.length || 0,
+        stats: totals,
         page,
         limit,
-        pages: Math.max(1, Math.ceil((count ?? 0) / limit))
+        pages: Math.max(1, Math.ceil((statsData?.length || 0) / limit))
       });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // New Endpoint for Correct KPI Totals
+  app.get('/api/orders/stats/:shop_no', async (req, res) => {
+    try {
+      const { shop_no } = req.params;
+      console.log(`📊 Fetching stats for shop: ${shop_no}`);
+      
+      const { data, error } = await supabase
+        .from('mii_orders')
+        .select('amount, advance, balance')
+        .eq('shop_no', Number(shop_no));
+
+      if (error) {
+        console.error('❌ Stats Fetch Error:', error);
+        throw error;
+      }
+
+      const stats = (data || []).reduce((acc, curr) => ({
+        totalBilled: acc.totalBilled + (parseFloat(curr.amount) || 0),
+        totalAdvance: acc.totalAdvance + (parseFloat(curr.advance) || 0),
+        totalBalance: acc.totalBalance + (parseFloat(curr.balance) || 0)
+      }), { totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
+
+      res.json(stats);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -492,7 +580,6 @@ async function startServer() {
         status_name: o.status_data?.name || '',
         client: o.client_data,
         status: o.status_data,
-        items: []
       }));
 
       res.json({
@@ -559,8 +646,12 @@ async function startServer() {
         updates.items = JSON.stringify(updates.items);
       }
 
+      console.log(`📝 Updating Order #${id} with:`, updates);
       const { error } = await supabase.from('mii_orders').update(updates).eq('id', Number(id));
-      if (error) throw error;
+      if (error) {
+        console.error('❌ Update Error:', error.message);
+        throw error;
+      }
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -733,6 +824,7 @@ async function startServer() {
       }));
       res.json(payments);
     } catch (err: any) {
+      console.error(`🔥 GET /api/orders/${req.params.orderId}/services Crash:`, err);
       res.status(500).json({ error: err.message });
     }
   });

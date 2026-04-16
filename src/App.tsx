@@ -51,6 +51,7 @@ export default function App() {
   const [drawerMode, setDrawerMode] = useState<'edit' | 'create'>('edit');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [shopStats, setShopStats] = useState({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
 
   // Firebase authentication
   useEffect(() => {
@@ -90,16 +91,35 @@ export default function App() {
       setOrderPage(o.page || 1);
       setOrderPages(o.pages || 1);
       setOrderTotal(o.total || (o.data ? o.data.length : o.length || 0));
+      
+      fetchShopStats(1);
     } catch (error) {
       console.error("Error fetching data:", error);
     }
   }, []);
 
-  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1) => {
+  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1, filters = {}) => {
     try {
-      const res = await api.getOrders(shop_no, page);
+      // Pass all active filters to the API
+      const params = {
+        shop_no,
+        page,
+        search: searchQuery,
+        statuses: statusFilter.join(','),
+        time: timeFilter,
+        from: dateRange.from,
+        to: dateRange.to,
+        ...filters
+      };
+      
+      const res = await api.getOrders(params.shop_no, params.page, params);
       const pageOrders = res.data || res;
       setOrders(pageOrders);
+      
+      if (res.stats) {
+        setShopStats(res.stats);
+      }
+
       if (shop_no === 2) {
         setEmeraldPage(page);
         setEmeraldPages(res.pages || 1);
@@ -112,7 +132,7 @@ export default function App() {
     } catch (error) {
       console.error('Error fetching orders page:', error);
     }
-  }, []);
+  }, [searchQuery, statusFilter, timeFilter, dateRange]);
 
   const syncCurrentUser = useCallback(async () => {
     if (!user) return;
@@ -309,7 +329,7 @@ export default function App() {
         const shop_no = currentScreen === 'orders' ? 1 : 2;
         return (
           <>
-            <KPIRibbon orders={enrichedOrders.filter(o => o.shop_no === shop_no)} />
+            <KPIRibbon stats={shopStats} />
             <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex flex-col h-[calc(100vh-16rem)] overflow-hidden">
               <FilterBar 
                 searchQuery={searchQuery} 

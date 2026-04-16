@@ -4,19 +4,19 @@ import { TrendingUp, AlertCircle, Wallet } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 interface KPIRibbonProps {
-  orders: Order[];
+  stats?: {
+    totalBilled: number;
+    totalAdvance: number;
+    totalBalance: number;
+  };
 }
 
-export function KPIRibbon({ orders }: KPIRibbonProps) {
-  const stats = useMemo(() => {
-    const totalBilled = orders.reduce((sum, order) => sum + order.amount, 0);
-    const pendingBalance = orders.reduce((sum, order) => sum + order.balance, 0);
-    const advanceReceived = orders.reduce((sum, order) => sum + (order.advance || 0), 0);
-
+export function KPIRibbon({ stats }: KPIRibbonProps) {
+  const items = useMemo(() => {
     return [
       {
         label: 'Total Billed',
-        value: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(totalBilled),
+        value: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(stats?.totalBilled || 0),
         icon: TrendingUp,
         color: 'text-slate-600',
         bgColor: 'bg-slate-50',
@@ -24,7 +24,7 @@ export function KPIRibbon({ orders }: KPIRibbonProps) {
       },
       {
         label: 'Pending Balance',
-        value: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(pendingBalance),
+        value: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(stats?.totalBalance || 0),
         icon: AlertCircle,
         color: 'text-red-500',
         bgColor: 'bg-red-50',
@@ -32,18 +32,18 @@ export function KPIRibbon({ orders }: KPIRibbonProps) {
       },
       {
         label: 'Total Advance',
-        value: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(advanceReceived),
+        value: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(stats?.totalAdvance || 0),
         icon: Wallet,
         color: 'text-emerald-600',
         bgColor: 'bg-emerald-50',
         valueColor: 'text-gray-900'
       },
     ];
-  }, [orders]);
+  }, [stats]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-      {stats.map((stat) => (
+      {items.map((stat) => (
         <div key={stat.label} className="bg-white rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex items-center gap-5 transition-transform hover:-translate-y-0.5 duration-200">
           <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shrink-0", stat.bgColor)}>
             <stat.icon className={cn("w-6 h-6", stat.color)} />

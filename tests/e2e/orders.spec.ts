@@ -170,7 +170,7 @@ test('creates an order through the core orders flow with mocked auth and API res
   await page.getByPlaceholder('Search service...').fill('Flex');
   await page.getByRole('button', { name: /Flex Banner/ }).click();
   await page.getByRole('spinbutton', { name: 'Service quantity' }).fill('2');
-  await page.getByRole('spinbutton', { name: 'Service amount' }).fill('240');
+  await expect(page.getByRole('spinbutton', { name: 'Service amount' })).toHaveValue('240');
   await page.getByLabel('Add service line').click();
 
   await page.getByLabel('Add payment').click();
