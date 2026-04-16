@@ -15,14 +15,8 @@ if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
   dotenv.config({ path: path.join(process.cwd(), '.env'), override: true });
 }
 
-console.log("🔍 DEBUG: Checking Environment Variables...");
-console.log("NODE_ENV:", process.env.NODE_ENV);
-console.log("CWD:", process.cwd());
-console.log("SUPABASE_URL configured:", !!(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL));
-console.log("SERVICE_ROLE_KEY configured:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
-
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.error('❌ CRITICAL: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Check Vercel Environment Variables.');
@@ -1139,6 +1133,17 @@ async function startServer() {
 
 const serverPromise = startServer();
 export default async (req: any, res: any) => {
+  // Log on every request to verify the function is alive in Vercel
+  console.log(`📡 [${req.method}] ${req.url} - Auth: ${!!req.headers.authorization}`);
+  
+  if (!process.env.SUPABASE_URL && !process.env.VITE_SUPABASE_URL) {
+    console.error("🔥 ERROR: Environment variables are NOT loaded in the function runtime!");
+    return res.status(500).json({ 
+      error: "Server configuration error", 
+      details: "Missing Supabase credentials in Vercel environment." 
+    });
+  }
+
   const app = await serverPromise;
   return app(req, res);
 };
