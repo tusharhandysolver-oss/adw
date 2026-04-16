@@ -1131,19 +1131,30 @@ async function startServer() {
   return app;
 }
 
-const serverPromise = startServer();
+const serverPromise = startServer().catch(err => {
+  console.error("🔥 CRITICAL: Failed to initialize Express app:", err);
+  return null;
+});
+
 export default async (req: any, res: any) => {
-  // Log on every request to verify the function is alive in Vercel
-  console.log(`📡 [${req.method}] ${req.url} - Auth: ${!!req.headers.authorization}`);
-  
-  if (!process.env.SUPABASE_URL && !process.env.VITE_SUPABASE_URL) {
-    console.error("🔥 ERROR: Environment variables are NOT loaded in the function runtime!");
+  // Mandatory Vercel Heartbeat for Debugging - Check Logs tab in Vercel
+  console.log(`[VERCEL] Received ${req.method} ${req.url}`);
+
+  const app = await serverPromise;
+  if (!app) {
+    return res.status(500).json({ error: "Express server failed to start." });
+  }
+
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    console.error("🔥 ERROR: Supabase credentials missing in Vercel environment!");
     return res.status(500).json({ 
-      error: "Server configuration error", 
-      details: "Missing Supabase credentials in Vercel environment." 
+      error: "Missing Configuration", 
+      details: "Ensure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set in Vercel Project Settings." 
     });
   }
 
-  const app = await serverPromise;
   return app(req, res);
 };

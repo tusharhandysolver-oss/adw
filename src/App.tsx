@@ -57,7 +57,10 @@ export default function App() {
   const fetchShopStats = useCallback(async (shop_no: number) => {
     try {
       const res = await fetch(`/api/orders/stats/${shop_no}`);
-      if (!res.ok) throw new Error('Failed to fetch stats');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Server responded with ${res.status}`);
+      }
       const data = await res.json();
       setShopStats(data);
     } catch (error) {
