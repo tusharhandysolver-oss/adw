@@ -20,8 +20,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
 
-    // CRITICAL: Force network for all API and Supabase traffic
-    if (url.pathname.includes('/api/') || url.hostname.includes('supabase.co')) {
+    // CRITICAL: Immediately return for all API/Supabase traffic to force network handling
+    if (url.pathname.startsWith('/api') || url.hostname.includes('supabase.co')) {
         return; 
     }
 

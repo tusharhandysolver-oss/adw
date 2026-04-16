@@ -53,19 +53,15 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [shopStats, setShopStats] = useState({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
 
-  // Define fetchShopStats early to avoid ReferenceErrors in other functions
+  // FIX: Define fetchShopStats before it is used to avoid ReferenceError
   const fetchShopStats = useCallback(async (shop_no: number) => {
     try {
       const res = await fetch(`/api/orders/stats/${shop_no}`);
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `Server responded with ${res.status}`);
-      }
+      if (!res.ok) throw new Error('Failed to fetch stats');
       const data = await res.json();
       setShopStats(data);
     } catch (error) {
       console.error('Error fetching shop stats:', error);
-      // Fallback to empty stats on error to avoid UI break
       setShopStats({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
     }
   }, []);
@@ -112,6 +108,19 @@ export default function App() {
       if (o.stats) setShopStats(o.stats);
     } catch (error) {
       console.error("Error fetching data:", error);
+    }
+  }, []);
+
+  const fetchShopStats = useCallback(async (shop_no: number) => {
+    try {
+      const res = await fetch(`/api/orders/stats/${shop_no}`);
+      if (!res.ok) throw new Error('Failed to fetch stats');
+      const data = await res.json();
+      setShopStats(data);
+    } catch (error) {
+      console.error('Error fetching shop stats:', error);
+      // Fallback to empty stats on error to avoid UI break
+      setShopStats({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
     }
   }, []);
 
