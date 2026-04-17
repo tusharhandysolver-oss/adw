@@ -24,13 +24,30 @@ const recalculateOrderTotals = async (orderId: number) => {
 };
 
 export default async (req: any, res: any) => {
+  // Set CORS headers manually
   Object.entries(corsHeaders).forEach(([key, value]) => res.setHeader(key, value));
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const { pathname } = new URL(req.url || '', `http://${req.headers.host}`);
+  const urlObj = new URL(req.url || '', `http://${req.headers.host}`);
+  const pathname = urlObj.pathname;
   const path = pathname.replace('/api', '');
-  const query = req.query || {};
-  const body = req.body || {};
+  
+  // Manual Body Parser for Vercel Environment if req.body is undefined
+  let body = req.body;
+  if (!body && req.method !== 'GET') {
+    const buffers = [];
+    for await (const chunk of req) {
+      buffers.push(chunk);
+    }
+    const data = Buffer.concat(buffers).toString();
+    try {
+      body = data ? JSON.parse(data) : {};
+    } catch (e) {
+      body = {};
+    }
+  }
+
+  const query = req.query || Object.fromEntries(urlObj.searchParams);
 
   try {
     // --- CLIENTS ---
@@ -48,7 +65,12 @@ export default async (req: any, res: any) => {
     }
 
     if (path === '/clients' && req.method === 'POST') {
-      const payload = { full_name: body.full_name, phone: body.phone?.trim() || null, organisation: body.organisation?.trim() || null, email: body.email?.trim() || null };
+      const payload = { 
+        full_name: body.full_name, 
+        phone: body.phone?.trim() || null, 
+        organisation: body.organisation?.trim() || null, 
+        email: body.email?.trim() || null 
+      };
       const { data, error } = await supabase.from('mii_clients').insert([payload]).select();
       if (error) return res.status(error.code === '23505' ? 409 : 400).json({ error: error.message });
       return res.json({ id: (data as any[])?.[0]?.id });
@@ -151,16 +173,15 @@ export default async (req: any, res: any) => {
 
     // --- DASHBOARD ---
     if (path === '/dashboard/summary' && req.method === 'GET') {
-      const [pay, ord, cli] = await Promise.all([
-        supabase.from('mii_payments_received').select('amount'),
-        supabase.from('mii_orders').select('balance'),
-        supabase.from('mii_clients').select('id', { count: 'exact' })
-      ]);
-      return res.json({ 
-        total_revenue: (pay.data || []).reduce((s, p) => s + Number(p.amount || 0), 0), 
-        total_pending: (ord.data || []).reduce((s, o) => s + Number(o.balance || 0), 0), 
-        total_orders: (ord.data || []).length, 
-        total_clients: cli.count || 0 
+      const { data: payments } = await supabase.from('mii_payments_received').select('amount');
+      const { data: orders } = await supabase.from('mii_orders').select('balance');
+      const { count: clientCount } = await supabase.from('mii_clients').select('id', { count: 'exact', head: true });
+      
+      return res.json({
+        total_revenue: (payments || []).reduce((s, p) => s + Number(p.amount || 0), 0),
+        total_pending: (orders || []).reduce((s, o) => s + Number(o.balance || 0), 0),
+        total_orders: (orders || []).length,
+        total_clients: clientCount || 0
       });
     }
 
