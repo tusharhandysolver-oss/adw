@@ -111,19 +111,6 @@ export default function App() {
     }
   }, []);
 
-  const fetchShopStats = useCallback(async (shop_no: number) => {
-    try {
-      const res = await fetch(`/api/orders/stats/${shop_no}`);
-      if (!res.ok) throw new Error('Failed to fetch stats');
-      const data = await res.json();
-      setShopStats(data);
-    } catch (error) {
-      console.error('Error fetching shop stats:', error);
-      // Fallback to empty stats on error to avoid UI break
-      setShopStats({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
-    }
-  }, []);
-
   const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1) => {
     try {
       const res = await api.getOrders(shop_no, page);
