@@ -10,44 +10,28 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL |
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  console.warn("⚠️ Supabase credentials missing in environment variables.");
+}
+
 const PAGE_LIMIT = 15;
 
 const recalculateOrderTotals = async (orderId: number) => {
-    const { data: serviceRows, error: serviceError } = await supabase.from('mii_orders_services').select('amount').eq('orders_id', orderId);
-    if (serviceError) throw serviceError;
-    const totalAmount = (serviceRows || []).reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
-    const { data: paymentRows, error: paymentError } = await supabase.from('mii_payments_received').select('amount').eq('order_id', orderId);
-    if (paymentError) throw paymentError;
-    const totalPaid = (paymentRows || []).reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
-    const balance = totalAmount - totalPaid;
-    await supabase.from('mii_orders').update({ amount: totalAmount, advance: totalPaid, balance }).eq('id', orderId);
+  const { data: sRows } = await supabase.from('mii_orders_services').select('amount').eq('orders_id', orderId);
+  const totalAmount = (sRows || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const { data: pRows } = await supabase.from('mii_payments_received').select('amount').eq('order_id', orderId);
+  const totalPaid = (pRows || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  await supabase.from('mii_orders').update({ amount: totalAmount, advance: totalPaid, balance: totalAmount - totalPaid }).eq('id', orderId);
 };
 
 export default async (req: any, res: any) => {
-  // Set CORS headers manually
   Object.entries(corsHeaders).forEach(([key, value]) => res.setHeader(key, value));
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const urlObj = new URL(req.url || '', `http://${req.headers.host}`);
-  const pathname = urlObj.pathname;
-  const path = pathname.replace('/api', '');
-  
-  // Manual Body Parser for Vercel Environment if req.body is undefined
-  let body = req.body;
-  if (!body && req.method !== 'GET') {
-    const buffers = [];
-    for await (const chunk of req) {
-      buffers.push(chunk);
-    }
-    const data = Buffer.concat(buffers).toString();
-    try {
-      body = data ? JSON.parse(data) : {};
-    } catch (e) {
-      body = {};
-    }
-  }
-
-  const query = req.query || Object.fromEntries(urlObj.searchParams);
+  const url = new URL(req.url || '', `http://${req.headers.host}`);
+  const path = url.pathname.replace('/api', '');
+  const query = req.query || Object.fromEntries(url.searchParams);
+  const body = req.body || {};
 
   try {
     // --- CLIENTS ---
@@ -102,15 +86,12 @@ export default async (req: any, res: any) => {
       const page = parseInt(query.page as string) || 1;
       const offset = (page - 1) * PAGE_LIMIT;
       const buildBaseQuery = () => {
-        let q = supabase.from('mii_orders').select('*');
-        if (query.shop_no) q = q.eq('shop_no', Number(query.shop_no));
-        if (query.search) q = q.or(`id.eq.${parseInt(query.search as string) || 0},client_full_name.ilike.%${query.search}%,client_phone.ilike.%${query.search}%`);
-        return q;
+        let base = supabase.from('mii_orders').select('*');
+        if (query.shop_no) base = base.eq('shop_no', Number(query.shop_no));
+        if (query.search) base = base.or(`id.eq.${parseInt(query.search as string) || 0},client_full_name.ilike.%${query.search}%,client_phone.ilike.%${query.search}%`);
+        return base;
       };
-      const { data, error, count } = await buildBaseQuery()
-        .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' })
-        .order('order_date', { ascending: false })
-        .range(offset, offset + PAGE_LIMIT - 1);
+      const { data, error, count } = await buildBaseQuery().select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' }).order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
       return res.json({ data, total: count, page });
     }
@@ -173,15 +154,14 @@ export default async (req: any, res: any) => {
 
     // --- DASHBOARD ---
     if (path === '/dashboard/summary' && req.method === 'GET') {
-      const { data: payments } = await supabase.from('mii_payments_received').select('amount');
-      const { data: orders } = await supabase.from('mii_orders').select('balance');
-      const { count: clientCount } = await supabase.from('mii_clients').select('id', { count: 'exact', head: true });
-      
+      const { data: p } = await supabase.from('mii_payments_received').select('amount');
+      const { data: o } = await supabase.from('mii_orders').select('balance');
+      const { count } = await supabase.from('mii_clients').select('id', { count: 'exact', head: true });
       return res.json({
-        total_revenue: (payments || []).reduce((s, p) => s + Number(p.amount || 0), 0),
-        total_pending: (orders || []).reduce((s, o) => s + Number(o.balance || 0), 0),
-        total_orders: (orders || []).length,
-        total_clients: clientCount || 0
+        total_revenue: (p || []).reduce((sum, item) => sum + Number(item.amount || 0), 0),
+        total_pending: (o || []).reduce((sum, item) => sum + Number(item.balance || 0), 0),
+        total_orders: (o || []).length,
+        total_clients: count || 0
       });
     }
 
