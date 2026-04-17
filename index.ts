@@ -241,7 +241,21 @@ async function startServer() {
         if (shop_no) query = query.eq('shop_no', Number(shop_no));
         if (search) query = query.or(`id.eq.${parseInt(search as string) || 0},client_full_name.ilike.%${search}%,client_phone.ilike.%${search}%`);
         if (statusFilter) query = query.in('overall_order_status', (statusFilter as string).split(',').map(Number));
-        if (time && time !== 'All') { /* logic skipped for brevity, preserve existing */ } 
+        
+        if (time && time !== 'All') {
+          const start = new Date();
+          const end = new Date();
+          if (time === 'Today') {
+            start.setHours(0, 0, 0, 0);
+            end.setHours(23, 59, 59, 999);
+          } else if (time === 'Yesterday') {
+            start.setDate(start.getDate() - 1);
+            start.setHours(0, 0, 0, 0);
+            end.setDate(end.getDate() - 1);
+            end.setHours(23, 59, 59, 999);
+          }
+          query = query.gte('order_date', start.toISOString()).lte('order_date', end.toISOString());
+        }
         else if (from && to) query = query.gte('order_date', from as string).lte('order_date', to as string);
         return query;
       };
@@ -353,6 +367,54 @@ async function startServer() {
       const { data, error } = await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]).select();
       if (error) throw error;
       res.json({ success: true, id: (data as any[])?.[0]?.id ?? null });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  apiRouter.get('/dashboard/stats', async (req, res) => {
+    try {
+      const { data: statuses, error: statusesError } = await supabase
+        .from('mii_order_status')
+        .select('id,name,color,position')
+        .order('position', { ascending: true });
+      if (statusesError) throw statusesError;
+
+      const stats = await Promise.all(
+        (statuses || []).map(async (status: any) => {
+          const { data: orders, error: ordersError } = await supabase
+            .from('mii_orders')
+            .select('amount')
+            .eq('overall_order_status', status.id);
+          if (ordersError) throw ordersError;
+          return {
+            ...status,
+            order_count: (orders || []).length,
+            total_amount: (orders || []).reduce((sum: number, order: any) => sum + Number(order.amount || 0), 0)
+          };
+        })
+      );
+      res.json(stats || []);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  apiRouter.get('/dashboard/top-clients', async (req, res) => {
+    try {
+      const { data: clients, error: clientsError } = await supabase.from('mii_clients').select('id,full_name,organisation');
+      if (clientsError) throw clientsError;
+      const { data: orders, error: ordersError } = await supabase.from('mii_orders').select('client,amount');
+      if (ordersError) throw ordersError;
+
+      const clientMap: Record<string, any> = {};
+      (clients || []).forEach((client: any) => {
+        clientMap[client.id] = { ...client, order_count: 0, total_spent: 0 };
+      });
+      (orders || []).forEach((order: any) => {
+        const row = clientMap[order.client];
+        if (row) {
+          row.order_count += 1;
+          row.total_spent += Number(order.amount || 0);
+        }
+      });
+      res.json(Object.values(clientMap).filter((c: any) => c.order_count > 0).sort((a: any, b: any) => b.total_spent - a.total_spent).slice(0, 5));
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
