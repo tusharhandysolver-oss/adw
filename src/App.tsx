@@ -296,7 +296,6 @@ export default function App() {
       setClients([]);
       setStatuses([]);
       setPayments([]);
-      setOverdueOrders([]);
     } catch (error) {
       console.error('Error logging out:', error);
     }

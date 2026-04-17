@@ -252,16 +252,6 @@ async function createExpressApp() {
   app.use('/api', apiRouter);
   app.all('/api/*', (req, res) => res.status(404).json({ error: `API route ${req.originalUrl} not found` }));
 
-  // Serve static assets in production
-  if (process.env.NODE_ENV === 'production') {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
   return app;
 }
 
