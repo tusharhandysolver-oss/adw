@@ -80,12 +80,15 @@ export default async (req: any, res: any) => {
       const page = parseInt(query.page as string) || 1;
       const offset = (page - 1) * PAGE_LIMIT;
       const buildBaseQuery = () => {
-        let query = supabase.from('mii_orders').select('*');
-        if (query.shop_no) query = query.eq('shop_no', Number(query.shop_no));
-        if (query.search) query = query.or(`id.eq.${parseInt(query.search as string) || 0},client_full_name.ilike.%${query.search}%,client_phone.ilike.%${query.search}%`);
-        return query;
+        let q = supabase.from('mii_orders').select('*');
+        if (query.shop_no) q = q.eq('shop_no', Number(query.shop_no));
+        if (query.search) q = q.or(`id.eq.${parseInt(query.search as string) || 0},client_full_name.ilike.%${query.search}%,client_phone.ilike.%${query.search}%`);
+        return q;
       };
-      const { data, error, count } = await buildBaseQuery().select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' }).order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
+      const { data, error, count } = await buildBaseQuery()
+        .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' })
+        .order('order_date', { ascending: false })
+        .range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
       return res.json({ data, total: count, page });
     }

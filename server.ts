@@ -1,3 +1,7 @@
+/**
+ * This file is a standalone Vercel Serverless Function. 
+ * Express has been completely removed.
+ */
 import { createClient } from '@supabase/supabase-js';
 
 const corsHeaders = {
@@ -22,17 +26,17 @@ const recalculateOrderTotals = async (orderId: number) => {
 };
 
 const normalizeOrderServiceEntry = async (sId: number, qUnit: number | null, pType: number, qty: number, rate: number, amt: number) => {
-  const { data: master } = await supabase.from('mii_services').select('rate, unit').eq('id', Number(sId)).single();
+  const { data: master } = await supabase.from('mii_services').select('rate, unit').eq('id', sId).single();
   let fRate = Number(rate || 0);
   let fAmt = Number(amt || 0);
-  if (qUnit && !master?.unit) await supabase.from('mii_services').update({ unit: qUnit }).eq('id', Number(sId));
+  if (qUnit && !master?.unit) await supabase.from('mii_services').update({ unit: qUnit }).eq('id', sId);
   if (pType === 1) {
     if (!fRate && master?.rate) fRate = Number(master.rate);
     fAmt = Math.round(fRate * qty * 100) / 100;
   } else if (pType === 2 && !fRate && fAmt && qty > 0) {
     fRate = Math.round((fAmt / qty) * 100) / 100;
   }
-  if (fRate && !master?.rate) await supabase.from('mii_services').update({ rate: fRate }).eq('id', Number(sId));
+  if (fRate && !master?.rate) await supabase.from('mii_services').update({ rate: fRate }).eq('id', sId);
   return { finalRate: Math.max(0, fRate), finalAmount: Math.max(0, fAmt) };
 };
 
@@ -41,10 +45,11 @@ export default async (req: any, res: any) => {
   Object.entries(corsHeaders).forEach(([key, value]) => res.setHeader(key, value));
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const { pathname } = new URL(req.url || '', `http://${req.headers.host}`);
+  const urlObj = new URL(req.url || '', `http://${req.headers.host}`);
+  const pathname = urlObj.pathname;
   const path = pathname.replace('/api', '');
-  const query = req.query || {};
-  const body = req.body || {};
+  const query = req.query || Object.fromEntries(urlObj.searchParams);
+  const body = req.body || (req.method !== 'GET' ? await new Promise(r => { let b = ''; req.on('data', d => b += d); req.on('end', () => r(JSON.parse(b || '{}'))); }) : {});
 
   try {
     let result;
