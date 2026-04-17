@@ -1,11 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const PORT = process.env.PORT || 5173;
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: `http://127.0.0.1:${PORT}`,
     trace: 'on-first-retry',
     headless: true,
     video: 'retain-on-failure',
@@ -24,8 +26,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run preview -- --host 127.0.0.1 --port 4173',
-    url: 'http://127.0.0.1:4173',
+    command: `npm run preview -- --host 127.0.0.1 --port ${PORT}`,
+    url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: true,
     timeout: 120000,
   },

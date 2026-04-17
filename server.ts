@@ -1108,12 +1108,14 @@ async function startServer() {
     const args = process.argv.slice(2);
     const portArgIdx = args.indexOf('--port');
     const cliPort = portArgIdx !== -1 ? parseInt(args[portArgIdx + 1], 10) : NaN;
-    const initialPort = !isNaN(cliPort) ? cliPort : (Number(process.env.PORT) || 3007);
+    const initialPort = !isNaN(cliPort) ? cliPort : (process.env.PORT ? Number(process.env.PORT) : 0);
 
     const startListening = (port: number) => {
       const server = app.listen(port, '0.0.0.0')
         .on('listening', () => {
-          console.log(`✅ Server running on port ${port} [${process.env.NODE_ENV}]`);
+          const addr = server.address();
+          const actualPort = typeof addr === 'object' ? addr?.port : port;
+          console.log(`✅ Server running on port ${actualPort} [${process.env.NODE_ENV}]`);
         })
         .on('error', (err: any) => {
           if (err.code === 'EADDRINUSE' && process.env.NODE_ENV !== 'production') {
