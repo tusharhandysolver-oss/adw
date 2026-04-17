@@ -66,6 +66,26 @@ export default function App() {
     }
   }, []);
 
+  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1) => {
+    try {
+      const res = await api.getOrders(shop_no, page);
+      const pageOrders = res.data || res;
+      setOrders(pageOrders);
+      if (shop_no === 2) {
+        setEmeraldPage(page);
+        setEmeraldPages(res.pages || 1);
+        setEmeraldTotal(res.total || (pageOrders.length || 0));
+      } else {
+        setOrderPage(page);
+        setOrderPages(res.pages || 1);
+        setOrderTotal(res.total || (pageOrders.length || 0));
+      }
+      fetchShopStats(shop_no || 1);
+    } catch (error) {
+      console.error('Error fetching orders page:', error);
+    }
+  }, [fetchShopStats]);
+
   // Firebase authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -108,27 +128,6 @@ export default function App() {
       if (o.stats) setShopStats(o.stats);
     } catch (error) {
       console.error("Error fetching data:", error);
-    }
-  }, []);
-
-  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1) => {
-    try {
-      const res = await api.getOrders(shop_no, page);
-      const pageOrders = res.data || res;
-      setOrders(pageOrders);
-      if (shop_no === 2) {
-        setEmeraldPage(page);
-        setEmeraldPages(res.pages || 1);
-        setEmeraldTotal(res.total || (pageOrders.length || 0));
-      } else {
-        setOrderPage(page);
-        setOrderPages(res.pages || 1);
-        setOrderTotal(res.total || (pageOrders.length || 0));
-      }
-
-      fetchShopStats(shop_no || 1);
-    } catch (error) {
-      console.error('Error fetching orders page:', error);
     }
   }, []);
 
@@ -328,7 +327,7 @@ export default function App() {
         return (
           <>
             <KPIRibbon stats={shopStats} />
-            <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex flex-col h-[calc(100vh-16rem)] overflow-hidden">
+            <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex flex-col flex-1 min-h-0 overflow-hidden">
               <FilterBar 
                 searchQuery={searchQuery} 
                 setSearchQuery={setSearchQuery}
@@ -342,14 +341,6 @@ export default function App() {
                 orders={enrichedOrders.filter(o => o.shop_no === shop_no)}
               />
               <div className="flex-1 overflow-auto">
-                <div className="flex items-center justify-end mb-4 sm:hidden">
-                  <button
-                    onClick={handleCreateOrder}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-brand-orange text-white rounded-xl text-sm font-semibold hover:bg-brand-orange-hover transition-colors"
-                  >
-                    <span>New Order</span>
-                  </button>
-                </div>
                 <OrderTable 
                   orders={filteredOrders} 
                   clients={clients}

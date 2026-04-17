@@ -149,7 +149,42 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto">
+        {/* Mobile View: Payment Cards */}
+        <div className="md:hidden flex-1 overflow-y-auto p-4 space-y-4">
+          {filteredPayments.length === 0 ? (
+            <EmptyState onClearFilters={() => setSearchQuery('')} message="No payments found." />
+          ) : (
+            filteredPayments.map((payment) => (
+              <div key={payment.id} className="bg-white border border-gray-100 rounded-[32px] p-6 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.04)] space-y-4 relative overflow-hidden group hover:shadow-lg transition-all duration-300">
+                <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-500 transition-all group-hover:w-2" />
+                <div className="flex justify-between items-center">
+                  <span className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em]">
+                    {payment.date ? format(new Date(payment.date), 'MMM d, yyyy') : '-'}
+                  </span>
+                  <div className="bg-slate-900 text-white px-4 py-1.5 rounded-full shadow-lg shadow-slate-900/10">
+                    <span className="font-bold text-[10px] uppercase tracking-wider">Order #{payment.order_id}</span>
+                  </div>
+                </div>
+                <div>
+                   <p className="text-lg font-black text-gray-900 leading-none tracking-tight">{payment.client?.organisation || payment.client?.full_name}</p>
+                   <p className="text-xs text-gray-500 font-medium mt-2 bg-gray-50 inline-block px-3 py-1 rounded-lg border border-gray-100">{payment.description || 'Standard payment'}</p>
+                </div>
+                <div className="flex justify-between items-center pt-4 border-t border-gray-50">
+                  <div className="flex flex-col"><span className="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-1">Receipt Amount</span><p className="text-2xl font-black text-emerald-600 leading-none tracking-tighter">{formatCurrency(payment.amount)}</p></div>
+                  <button 
+                    onClick={() => handleDelete(payment.id)}
+                    className="p-4 text-red-500 bg-red-50 rounded-2xl active:scale-90 transition-all hover:bg-red-100 shadow-sm"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop View: Table */}
+        <div className="hidden md:block flex-1 overflow-auto">
           <table className="w-full text-left border-collapse whitespace-nowrap">
             <thead className="bg-white border-b border-gray-100 text-xs uppercase tracking-wider text-gray-400 font-semibold sticky top-0 z-10">
               <tr>
@@ -253,7 +288,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
                     <td className="px-6 py-4 text-right">
                       <button 
                         onClick={() => handleDelete(payment.id)}
-                        className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                        className="p-2 text-gray-400 sm:text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

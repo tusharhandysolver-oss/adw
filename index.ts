@@ -134,29 +134,12 @@ async function createExpressApp() {
         return query;
       };
 
-      const { data: statsData } = await buildBaseQuery().select('amount, advance, balance');
+      const { data: statsData, count: totalCount } = await buildBaseQuery().select('amount, advance, balance', { count: 'exact' });
       const totals = (statsData || []).reduce((acc, curr) => ({ totalBilled: acc.totalBilled + Number(curr.amount || 0), totalAdvance: acc.totalAdvance + Number(curr.advance || 0), totalBalance: acc.totalBalance + Number(curr.balance || 0) }), { totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
       const { data, error } = await buildBaseQuery().select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)').order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
 
-      res.json({ data: (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Pending' })), total: statsData?.length || 0, stats: totals, page, limit: PAGE_LIMIT });
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
-  });
-
-  apiRouter.get('/orders/stats/:shop_no', async (req, res) => {
-    try {
-      const { shop_no } = req.params;
-      const { data, error } = await supabase
-        .from('mii_orders')
-        .select('amount, advance, balance')
-        .eq('shop_no', Number(shop_no));
-      if (error) throw error;
-      const stats = (data || []).reduce((acc, curr) => ({
-        totalBilled: acc.totalBilled + (parseFloat(curr.amount) || 0),
-        totalAdvance: acc.totalAdvance + (parseFloat(curr.advance) || 0),
-        totalBalance: acc.totalBalance + (parseFloat(curr.balance) || 0)
-      }), { totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
-      res.json(stats);
+      res.json({ data: (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Pending' })), total: totalCount ?? (statsData?.length || 0), stats: totals, page, limit: PAGE_LIMIT });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
@@ -192,7 +175,7 @@ async function createExpressApp() {
     try {
       const page = parseInt(req.query.page as string) || 1;
       const offset = (page - 1) * PAGE_LIMIT;
-      const [{ count }, { data: payments }] = await Promise.all([supabase.from('mii_payments_received').select('id', { count: 'exact', head: true }), supabase.from('mii_payments_received').select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation)), receiver:mii_users!received_by(full_name)').order('date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1)]) as any;
+      const [{ count }, { data: payments }] = await Promise.all([supabase.from('mii_payments_received').select('id', { count: 'exact', head: true }), supabase.from('mii_payments_received').select('*, order_details:mii_orders(id, client_data:mii_clients!client(full_name, organisation)), receiver:mii_users!received_by(full_name)').order('date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1)]) as any;
       res.json({ data: (payments || []).map((p: any) => ({ ...p, client_name: p.order_details?.client_data?.full_name || 'N/A' })), total: count ?? 0, page });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
@@ -233,23 +216,6 @@ async function createExpressApp() {
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
-  apiRouter.get('/dashboard/revenue-chart', async (req, res) => {
-    try {
-      const { data: payments, error } = await supabase.from('mii_payments_received').select('amount,date');
-      if (error) throw error;
-      const months = Array.from({ length: 6 }, (_, idx) => {
-        const current = new Date();
-        const month = new Date(current.getFullYear(), current.getMonth() - 5 + idx, 1);
-        return { month, label: month.toLocaleString('default', { month: 'short', year: 'numeric' }) };
-      });
-      const chartData = months.map(({ month, label }) => {
-        const revenue = (payments || []).filter(p => { const d = new Date(p.date || ''); return d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth(); }).reduce((s, p) => s + Number(p.amount || 0), 0);
-        return { month: label, revenue };
-      });
-      res.json(chartData);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
-  });
-
   apiRouter.get('/dashboard/summary', async (req, res) => {
     try {
       const [payRes, orderRes, clientRes] = await Promise.all([supabase.from('mii_payments_received').select('amount'), supabase.from('mii_orders').select('balance'), supabase.from('mii_clients').select('id', { count: 'exact' })]);
@@ -285,16 +251,6 @@ async function createExpressApp() {
   // Mount API router
   app.use('/api', apiRouter);
   app.all('/api/*', (req, res) => res.status(404).json({ error: `API route ${req.originalUrl} not found` }));
-
-  // Serve static assets in production
-  if (process.env.NODE_ENV === 'production') {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
 
   return app;
 }

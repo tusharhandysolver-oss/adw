@@ -470,8 +470,8 @@ async function startServer() {
       };
 
       // 1. Get Totals for the Filtered set
-      const statsQuery = buildBaseQuery().select('amount, advance, balance');
-      const { data: statsData, error: statsError } = await statsQuery;
+      const statsQuery = buildBaseQuery().select('amount, advance, balance', { count: 'exact' });
+      const { data: statsData, error: statsError, count: totalCount } = await statsQuery;
       if (statsError) throw statsError;
 
       const totals = (statsData || []).reduce((acc, curr) => ({
@@ -501,7 +501,7 @@ async function startServer() {
 
       res.json({
         data: parsedOrders,
-        total: statsData?.length || 0,
+        total: totalCount ?? (statsData?.length || 0),
         stats: totals,
         page,
         limit,

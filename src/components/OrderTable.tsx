@@ -26,7 +26,7 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
   const [isQuickAddClientOpen, setIsQuickAddClientOpen] = useState(false);
 
   return (
-    <div className="w-full overflow-x-auto">
+    <div className="w-full">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <div>
           <h2 className="text-sm font-semibold text-gray-900">Orders</h2>
@@ -41,7 +41,43 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
           New Order
         </button>
       </div>
-      <table className="w-full text-left border-collapse whitespace-nowrap min-w-[1000px]">
+
+      {/* Mobile Card View */}
+      <div className="md:hidden space-y-4 px-4 pb-4">
+        {orders.length === 0 ? (
+           <div className="py-10 text-center text-gray-500">No orders found</div>
+        ) : (
+          orders.map((order) => (
+            <div key={order.id} className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm space-y-3">
+              <div className="flex justify-between items-start">
+                <div className="flex flex-col">
+                  <span className="font-bold text-gray-900">Order #{order.id}</span>
+                  <span className="text-[10px] text-gray-500">{order.order_date ? format(new Date(order.order_date), 'MMM d, yyyy') : '-'}</span>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold text-white shadow-sm" style={{ backgroundColor: order.status?.color || '#9ca3af' }}>
+                  {order.status?.name || 'Unknown'}
+                </span>
+              </div>
+              <div className="pt-2 border-t border-gray-50">
+                <p className="text-xs font-bold text-gray-900">{order.client?.organisation || order.client?.full_name}</p>
+                <p className="text-[10px] text-gray-500">{order.client?.phone}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-2 bg-gray-50 rounded-xl px-3">
+                <div className="text-center"><p className="text-[9px] text-gray-400 uppercase">Billed</p><p className="text-xs font-bold">{formatCurrency(order.amount)}</p></div>
+                <div className="text-center"><p className="text-[9px] text-gray-400 uppercase">Paid</p><p className="text-xs font-bold text-emerald-600">{formatCurrency(order.advance)}</p></div>
+                <div className="text-center"><p className="text-[9px] text-gray-400 uppercase">Balance</p><p className={cn("text-xs font-bold", order.balance > 0 ? "text-red-600" : "text-gray-900")}>{formatCurrency(order.balance)}</p></div>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button onClick={() => onDownload(order)} className="p-2.5 bg-gray-100 text-gray-600 rounded-xl active:bg-brand-orange/10 active:text-brand-orange"><FileText size={18} /></button>
+                <button onClick={() => onEdit(order)} className="p-2.5 bg-brand-orange text-white rounded-xl active:scale-95"><Edit3 size={18} /></button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Table View */}
+      <table className="hidden md:table w-full text-left border-collapse whitespace-nowrap">
         <thead>
           <tr className="bg-white border-b border-gray-100 text-xs uppercase tracking-wider text-gray-400 font-semibold">
             <th className="px-6 py-4 font-medium" rowSpan={2}>Order Details</th>

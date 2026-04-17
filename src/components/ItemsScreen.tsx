@@ -72,7 +72,7 @@ export function ItemsScreen() {
 
   const handleEditClick = (item: Service) => {
     setEditingId(item.id);
-    setEditItem(item);
+    setEditItem({ ...item, name: item.name || '', rate: item.rate || 0, unit: item.unit || 1 });
   };
 
   const handleSaveEdit = async () => {
@@ -112,9 +112,128 @@ export function ItemsScreen() {
       </div>
 
       <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex-1 overflow-hidden flex flex-col">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[600px]">
-            <thead className="bg-gray-50/50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-medium sticky top-0 z-10">
+        {/* Mobile View: Professional Cards */}
+        <div className="md:hidden flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50/30">
+          {/* Quick Add Section for Mobile */}
+          <div className="bg-orange-50/50 border border-brand-orange/10 rounded-2xl p-4 shadow-sm">
+            <p className="text-[10px] font-bold text-brand-orange uppercase mb-3 tracking-widest">Quick Add Item</p>
+            <div className="space-y-3">
+              <input 
+                type="text"
+                placeholder="Item Name"
+                className="w-full text-sm bg-white border border-gray-200 rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-brand-orange/20 outline-none"
+                value={newItem.name}
+                onChange={(e) => setNewItem({...newItem, name: e.target.value})}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">₹</span>
+                  <input 
+                    type="number"
+                    placeholder="Rate"
+                    className="w-full text-sm bg-white border border-gray-200 rounded-xl pl-7 pr-3 py-2.5 focus:ring-2 focus:ring-brand-orange/20 outline-none"
+                    value={newItem.rate}
+                    onChange={(e) => setNewItem({...newItem, rate: Number(e.target.value)})}
+                  />
+                </div>
+                <select 
+                  className="w-full text-sm bg-white border border-gray-200 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-brand-orange/20 outline-none"
+                  value={newItem.unit}
+                  onChange={(e) => setNewItem({...newItem, unit: Number(e.target.value)})}
+                >
+                  {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </div>
+              <button 
+                onClick={handleQuickSave}
+                disabled={!newItem.name}
+                className="w-full py-3 bg-brand-orange text-white rounded-xl font-bold text-sm shadow-md shadow-brand-orange/20 active:scale-[0.98] transition-all disabled:opacity-50"
+              >
+                Add to Directory
+              </button>
+            </div>
+          </div>
+
+          {/* Items List */}
+          {filteredItems.map((item) => (
+            <div key={item.id} className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm transition-all">
+              {editingId === item.id ? (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase">Item Name</label>
+                    <input 
+                      type="text"
+                      className="w-full text-sm border border-brand-orange rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
+                      value={editItem.name || ''}
+                      onChange={(e) => setEditItem({...editItem, name: e.target.value})}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-gray-400 uppercase">Rate (₹)</label>
+                      <input 
+                        type="number"
+                        className="w-full text-sm border border-brand-orange rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
+                        value={editItem.rate ?? 0}
+                        onChange={(e) => setEditItem({...editItem, rate: Number(e.target.value)})}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-gray-400 uppercase">Unit</label>
+                      <select 
+                        className="w-full text-sm border border-brand-orange rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
+                        value={editItem.unit || 0}
+                        onChange={(e) => setEditItem({...editItem, unit: Number(e.target.value)})}
+                      >
+                        {units.map(u => (
+                          <option key={u.id} value={u.id}>{u.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <button 
+                      onClick={handleSaveEdit}
+                      className="flex-1 py-3 bg-emerald-600 text-white rounded-xl font-bold text-xs active:scale-95 transition-all"
+                    >
+                      Save Changes
+                    </button>
+                    <button 
+                      onClick={() => setEditingId(null)}
+                      className="flex-1 py-3 bg-gray-100 text-gray-600 rounded-xl font-bold text-xs active:scale-95 transition-all"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between group active:bg-gray-50 transition-colors">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="w-1.5 h-1.5 rounded-full bg-brand-orange" />
+                      <h3 className="font-bold text-gray-900 truncate">{item.name}</h3>
+                    </div>
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-lg font-black text-gray-900">{formatCurrency(item.rate)}</span>
+                      <span className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter">
+                        per {units.find(u => u.id === item.unit)?.name || 'unit'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => handleEditClick(item)} className="p-2.5 bg-gray-50 text-gray-400 rounded-xl hover:text-brand-orange active:bg-brand-orange/10"><Edit2 size={18} /></button>
+                    <button onClick={() => handleDelete(item.id)} className="p-2.5 bg-red-50 text-red-400 rounded-xl active:bg-red-100"><Trash2 size={18} /></button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop View: Polished Table */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-gray-50/80 border-b border-gray-100 text-[11px] uppercase tracking-[0.15em] text-gray-400 font-bold sticky top-0 z-10">
               <tr>
                 <th className="px-6 py-4">Item Name</th>
                 <th className="px-6 py-4 text-right">Rate (₹)</th>
@@ -123,8 +242,7 @@ export function ItemsScreen() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {/* Quick Entry Row */}
-              <tr className="bg-brand-orange-light/20">
+              <tr className="bg-brand-orange-light/10 border-b border-brand-orange/5">
                 <td className="px-6 py-3">
                   <input 
                     type="text"
@@ -173,7 +291,7 @@ export function ItemsScreen() {
                       <input 
                         type="text"
                         className="w-full text-sm border border-brand-orange rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
-                        value={editItem.name}
+                        value={editItem.name || ''}
                         onChange={(e) => setEditItem({...editItem, name: e.target.value})}
                       />
                     ) : (
@@ -185,7 +303,7 @@ export function ItemsScreen() {
                       <input 
                         type="number"
                         className="w-32 text-sm border border-brand-orange rounded-lg px-3 py-1.5 text-right focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
-                        value={editItem.rate}
+                        value={editItem.rate ?? 0}
                         onChange={(e) => setEditItem({...editItem, rate: Number(e.target.value)})}
                       />
                     ) : (
@@ -196,7 +314,7 @@ export function ItemsScreen() {
                     {editingId === item.id ? (
                       <select 
                         className="w-full text-sm border border-brand-orange rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
-                        value={editItem.unit}
+                        value={editItem.unit || 0}
                         onChange={(e) => setEditItem({...editItem, unit: Number(e.target.value)})}
                       >
                         {units.map(u => (

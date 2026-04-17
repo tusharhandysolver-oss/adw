@@ -86,7 +86,7 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
         }));
 
         setOrders(normalized);
-        setTotal(normalized.length);
+        setTotal(ordersResponse.total || normalized.length);
         setUsers(usersResponse);
         setPage(1);
       } catch (error) {
@@ -158,7 +158,7 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
   const highlightTotal = filteredOrders.length;
 
   return (
-    <div className="flex flex-col h-full space-y-6 overflow-hidden">
+    <div className="flex flex-col min-h-full space-y-6">
       <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -216,7 +216,62 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
           <div className="rounded-3xl bg-slate-50 px-4 py-3 text-sm text-slate-700">Page {page} of {pages}</div>
         </div>
 
-        <div className="overflow-x-auto flex-1">
+        {/* Mobile View: High-End Pipeline Cards */}
+        <div className="md:hidden flex-1 overflow-y-auto p-4 space-y-4">
+          {loading ? (
+            <div className="py-10 text-center text-slate-500">Loading orders...</div>
+          ) : currentPageOrders.length === 0 ? (
+            <div className="py-10 text-center text-slate-500">No matching orders found.</div>
+          ) : (
+            currentPageOrders.map((order) => {
+              const stage = order.stage ? stageMap[order.stage] : undefined;
+              const StatusBadge = statusMap[order.status_id] || { label: 'Unknown', badge: 'bg-slate-100 text-slate-700' };
+              const StageIcon = stage ? stage.icon : Layers;
+              return (
+                <div key={order.id} className="bg-white border border-slate-100 rounded-[2rem] p-6 space-y-5 shadow-[0_8px_30px_rgb(0,0,0,0.03)] active:scale-[0.98] transition-all">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Order ID</span>
+                      <p className="text-lg font-black text-slate-900 leading-none mt-1">#{order.id}</p>
+                    </div>
+                    <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-sm ${StatusBadge.badge}`}>{StatusBadge.label}</span>
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-6 pt-2 border-t border-slate-50">
+                    <div>
+                      <p className="text-[9px] text-slate-400 uppercase font-black tracking-widest">Customer</p>
+                      <p className="text-xs font-bold text-slate-900 mt-1 truncate">{order.client_full_name || order.client_name || 'Personal'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] text-slate-400 uppercase font-black tracking-widest">Dead-Line</p>
+                      <p className="text-xs font-bold text-rose-600 mt-1">{parseOrderDate(order.due_date) ? format(parseOrderDate(order.due_date) as Date, 'dd MMM, yy') : 'N/A'}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl">
+                    <div className="flex-1 flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-400">
+                        <StageIcon size={16} />
+                      </div>
+                      <span className="text-[11px] font-black uppercase tracking-tighter text-slate-600">{stage?.label || 'In Queue'}</span>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[9px] text-slate-400 uppercase font-black tracking-widest leading-none">Total Value</p>
+                      <p className="text-lg font-black text-slate-900 tracking-tighter mt-1">₹{order.amount?.toLocaleString('en-IN')}</p>
+                    </div>
+                  </div>
+
+                  <button onClick={() => onDownload(order)} className="w-full flex items-center justify-center gap-3 bg-slate-900 text-white py-4 rounded-2xl text-xs font-black uppercase tracking-widest active:scale-95 transition-all shadow-xl shadow-slate-900/10">
+                    <FileText size={18} /> Get Invoice PDF
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop View: Table */}
+        <div className="hidden md:block overflow-x-auto flex-1">
           <table className="min-w-full text-left border-separate border-spacing-y-2">
             <thead className="text-xs uppercase tracking-wider text-slate-500">
               <tr>

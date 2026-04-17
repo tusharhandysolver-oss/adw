@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { AlertCircle, Clock, TrendingUp, Users, ShoppingBag, Wallet, Trophy, Calendar } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Pagination } from './Pagination';
+import { cn } from '../lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 export const Dashboard: React.FC = () => {
@@ -70,30 +71,31 @@ export const Dashboard: React.FC = () => {
   }
 
   const summaryCards = [
-    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { label: 'Pending Balance', value: summary?.total_pending || 0, icon: Wallet, color: 'text-red-600', bg: 'bg-red-50' },
-    { label: 'Total Orders', value: summary?.total_orders || 0, icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', isCurrency: false },
-    { label: 'Total Clients', value: summary?.total_clients || 0, icon: Users, color: 'text-purple-600', bg: 'bg-purple-50', isCurrency: false },
+    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent' },
+    { label: 'Pending Balance', value: summary?.total_pending || 0, icon: Wallet, color: 'text-red-600', bg: 'bg-red-50', gradient: 'from-red-500/20 to-transparent' },
+    { label: 'Total Orders', value: summary?.total_orders || 0, icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', isCurrency: false, gradient: 'from-blue-500/20 to-transparent' },
+    { label: 'Total Clients', value: summary?.total_clients || 0, icon: Users, color: 'text-purple-600', bg: 'bg-purple-50', isCurrency: false, gradient: 'from-purple-500/20 to-transparent' },
   ];
 
   return (
-    <div className="space-y-8 p-6 max-w-7xl mx-auto">
+    <div className="space-y-10 p-4 lg:p-6 max-w-7xl mx-auto">
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {summaryCards.map((card, index) => (
           <motion.div
             key={card.label}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: 'spring', damping: 25, stiffness: 200, delay: index * 0.1 }}
+            className={cn("bg-white p-6 rounded-[2.5rem] shadow-[0_10px_40px_-10px_rgba(0,0,0,0.04)] border border-gray-100 flex items-center gap-4 relative overflow-hidden group hover:shadow-2xl transition-all duration-500 cursor-default")}
           >
-            <div className={`${card.bg} ${card.color} p-3 rounded-xl`}>
-              <card.icon size={24} />
+            <div className={cn("absolute inset-0 bg-gradient-to-br opacity-0 group-hover:opacity-100 transition-opacity duration-500", card.gradient)} />
+            <div className={`${card.bg} ${card.color} p-4 rounded-[1.5rem] relative z-10 transition-transform duration-500 group-hover:scale-110 shadow-sm`}>
+              <card.icon size={28} />
             </div>
-            <div>
-              <p className="text-sm font-medium text-gray-500">{card.label}</p>
-              <p className="text-2xl font-bold text-gray-900">
+            <div className="relative z-10">
+              <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 mb-1">{card.label}</p>
+              <p className="text-4xl font-black text-gray-900 tracking-tighter">
                 {card.isCurrency === false ? card.value : `₹${new Intl.NumberFormat('en-IN').format(Math.round(card.value))}`}
               </p>
             </div>
@@ -103,9 +105,9 @@ export const Dashboard: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 w-full">
         {/* Revenue Chart */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="lg:col-span-2 bg-white p-8 rounded-[2rem] shadow-[0_10px_40px_-10px_rgba(0,0,0,0.04)] border border-gray-100 overflow-hidden">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <h3 className="text-xl font-black text-gray-900 flex items-center gap-3">
               <Calendar className="text-orange-500" size={20} />
               Revenue Trend (Last 6 Months)
             </h3>
@@ -149,8 +151,8 @@ export const Dashboard: React.FC = () => {
         </div>
 
         {/* Top Clients */}
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-          <h3 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+        <div className="bg-white p-8 rounded-[2rem] shadow-[0_10px_40px_-10px_rgba(0,0,0,0.04)] border border-gray-100">
+          <h3 className="text-xl font-black text-gray-900 mb-6 flex items-center gap-3">
             <Trophy className="text-yellow-500" size={20} />
             Top Clients
           </h3>
@@ -189,14 +191,14 @@ export const Dashboard: React.FC = () => {
               key={stat.id}
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: index * 0.05 }}
-              className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex flex-col items-center text-center hover:shadow-md transition-shadow"
+              transition={{ type: 'spring', damping: 20, delay: index * 0.05 }}
+              className="bg-white rounded-[2rem] shadow-sm border border-gray-100 p-6 flex flex-col items-center text-center hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
             >
               <div 
-                className="w-2 h-2 rounded-full mb-3" 
+                className="w-3 h-3 rounded-full mb-4 shadow-sm" 
                 style={{ backgroundColor: stat.color || '#e2e8f0' }}
               />
-              <span className="text-gray-500 text-xs font-bold uppercase tracking-tight mb-2">{stat.name}</span>
+              <span className="text-gray-400 text-[10px] font-black uppercase tracking-widest mb-2">{stat.name}</span>
               <span className="text-gray-400 text-xs mb-1">{stat.order_count} Orders</span>
               <span className="text-gray-900 text-xl font-black">
                 ₹{new Intl.NumberFormat('en-IN').format(Math.round(stat.total_amount || 0))}

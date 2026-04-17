@@ -41,6 +41,17 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     pricing_type: 1 // 1: Service Based, 2: Flat Amount
   });
 
+  const [editingOSId, setEditingOSId] = useState<number | null>(null);
+  const [editingOS, setEditingOS] = useState({
+    services_id: 0,
+    quantity: 1,
+    rate: 0,
+    quantity_unit: 0,
+    description: '',
+    amount: 0,
+    pricing_type: 1
+  });
+
   const [orderForm, setOrderForm] = useState({
     client_id: order?.client_id || 0,
     status_id: order?.status_id || 0,
@@ -229,6 +240,37 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     await api.deleteOrderService(id);
     onUpdate(`Service removed`);
     fetchOrderData();
+  };
+
+  const handleUpdateOrderService = async () => {
+    if (!editingOSId) return;
+    
+    if (mode === 'create') {
+      setDraftOrderServices(prev => prev.map(item => 
+        item.id === editingOSId ? { ...item, ...editingOS, service_name: services.find(s => s.id === editingOS.services_id)?.name } : item
+      ));
+      onUpdate(`Draft service updated`);
+    } else {
+      await api.updateOrderService(editingOSId, editingOS);
+      onUpdate(`Service updated`);
+      fetchOrderData();
+    }
+    setEditingOSId(null);
+  };
+
+  const handleStartEditOS = (os: OrderService) => {
+    setEditingOSId(os.id);
+    setEditingOS({
+      services_id: os.services_id,
+      quantity: os.quantity,
+      rate: os.rate,
+      quantity_unit: os.quantity_unit,
+      description: os.description || '',
+      amount: os.amount,
+      pricing_type: os.pricing_type
+    });
+    // Sync the filter text for the searchable input
+    setServiceFilter(os.service_details?.name || os.service_name || '');
   };
 
 
@@ -940,6 +982,59 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                       </tr>
                       {/* Existing Services */}
                       {displayedOrderServices.map((os) => {
+                        if (editingOSId === os.id) {
+                          return (
+                            <tr key={os.id} className="bg-blue-50/30">
+                              <td className="px-2 sm:px-4 py-4">
+                                <div className="space-y-2">
+                                  <select 
+                                    className="w-full text-xs border border-gray-200 rounded p-2"
+                                    value={editingOS.services_id}
+                                    onChange={(e) => setEditingOS({...editingOS, services_id: Number(e.target.value)})}
+                                  >
+                                    {services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                  </select>
+                                  <input 
+                                    type="text" 
+                                    className="w-full text-xs border border-gray-200 rounded p-2"
+                                    value={editingOS.description}
+                                    onChange={(e) => setEditingOS({...editingOS, description: e.target.value})}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-2 sm:px-4 py-4">
+                                <input 
+                                  type="number" 
+                                  className="w-full text-xs border border-gray-200 rounded p-2 text-center"
+                                  value={editingOS.quantity}
+                                  onChange={(e) => setEditingOS({...editingOS, quantity: Number(e.target.value)})}
+                                />
+                              </td>
+                              <td className="px-2 sm:px-4 py-4">
+                                <input 
+                                  type="number" 
+                                  className="w-full text-xs border border-gray-200 rounded p-2 text-center"
+                                  value={editingOS.rate}
+                                  onChange={(e) => setEditingOS({...editingOS, rate: Number(e.target.value)})}
+                                />
+                              </td>
+                              <td className="px-2 sm:px-4 py-4">
+                                <input 
+                                  type="number" 
+                                  className="w-full text-xs border border-gray-200 rounded p-2 text-center font-bold"
+                                  value={editingOS.amount}
+                                  onChange={(e) => setEditingOS({...editingOS, amount: Number(e.target.value)})}
+                                />
+                              </td>
+                              <td className="px-2 sm:px-4 py-4 text-center">
+                                <div className="flex gap-1 justify-center">
+                                  <button onClick={handleUpdateOrderService} className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"><Check size={14}/></button>
+                                  <button onClick={() => setEditingOSId(null)} className="p-1 text-gray-400 hover:bg-gray-100 rounded"><X size={14}/></button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        }
                         const { serviceName, unitName } = formatOrderService(os);
                         return (
                           <tr key={os.id} className="group">
@@ -957,12 +1052,20 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                             <td className="px-2 sm:px-4 py-4 text-center w-1/6 text-gray-600">₹{(os.rate || 0).toLocaleString('en-IN')}</td>
                             <td className="px-2 sm:px-4 py-4 text-center w-1/6 font-bold text-gray-900">₹{(os.amount || 0).toLocaleString('en-IN')}</td>
                             <td className="px-2 sm:px-4 py-4 text-center w-1/12">
-                              <button 
-                                onClick={() => handleDeleteOrderService(os.id)} 
-                                className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors opacity-0 group-hover:opacity-100"
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                              <div className="flex gap-1 justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                <button 
+                                  onClick={() => handleStartEditOS(os)} 
+                                  className="p-1.5 text-gray-400 hover:text-brand-orange hover:bg-orange-50 rounded transition-colors"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button 
+                                  onClick={() => handleDeleteOrderService(os.id)} 
+                                  className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1148,7 +1251,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                             <td className="px-2 sm:px-4 py-4 w-1/3 text-gray-600 italic text-xs">{p.description || '-'}</td>
                             <td className="px-2 sm:px-4 py-4 text-center w-1/6 font-bold text-emerald-600">{formatCurrency(p.amount)}</td>
                             <td className="px-2 sm:px-4 py-4 text-center w-1/6">
-                              <div className="flex gap-1 justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                              <div className="flex gap-1 justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                 <button 
                                   onClick={() => setEditingPayment(p)}
                                   className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded"
