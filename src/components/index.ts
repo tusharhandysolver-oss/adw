@@ -134,12 +134,12 @@ async function createExpressApp() {
         return query;
       };
 
-      const { data: statsData, count: totalCount } = await buildBaseQuery().select('amount, advance, balance', { count: 'exact' });
+      const { data: statsData } = await buildBaseQuery().select('amount, advance, balance');
       const totals = (statsData || []).reduce((acc, curr) => ({ totalBilled: acc.totalBilled + Number(curr.amount || 0), totalAdvance: acc.totalAdvance + Number(curr.advance || 0), totalBalance: acc.totalBalance + Number(curr.balance || 0) }), { totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
       const { data, error } = await buildBaseQuery().select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)').order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
 
-      res.json({ data: (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Pending' })), total: totalCount ?? (statsData?.length || 0), stats: totals, page, limit: PAGE_LIMIT });
+      res.json({ data: (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Pending' })), total: statsData?.length || 0, stats: totals, page, limit: PAGE_LIMIT });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
@@ -251,16 +251,6 @@ async function createExpressApp() {
   // Mount API router
   app.use('/api', apiRouter);
   app.all('/api/*', (req, res) => res.status(404).json({ error: `API route ${req.originalUrl} not found` }));
-
-  // Serve static assets in production
-  if (process.env.NODE_ENV === 'production') {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
 
   return app;
 }
