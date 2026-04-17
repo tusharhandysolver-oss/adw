@@ -55,10 +55,8 @@ export default function App() {
   // FIX: Define fetchShopStats before it is used to avoid ReferenceError
   const fetchShopStats = useCallback(async (shop_no: number) => {
     try {
-      const res = await fetch(`/api/orders/stats/${shop_no}`);
-      if (!res.ok) throw new Error('Failed to fetch stats');
-      const data = await res.json();
-      setShopStats(data);
+      const stats = await api.getShopStats(shop_no);
+      setShopStats(stats);
     } catch (error) {
       console.error('Error fetching shop stats:', error);
       setShopStats({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });

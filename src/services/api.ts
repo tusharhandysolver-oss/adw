@@ -65,7 +65,13 @@ export const api = {
   // Units
   async getUnits(): Promise<QuantityUnit[]> {
     const { data } = await supabase.from('mii_quantity_units').select('*').order('name');
-    return data || [];
+    return data || [
+      { id: 1, name: 'pcs' },
+      { id: 2, name: 'sqft' },
+      { id: 3, name: 'mtr' },
+      { id: 4, name: 'kg' },
+      { id: 5, name: 'set' },
+    ];
   },
 
   // Services
@@ -203,12 +209,23 @@ export const api = {
   },
   async syncUser(user: { username: string; full_name: string }): Promise<void> {
     const { username, full_name } = user;
-    const { data: existing } = await supabase.from('mii_users').select('id').eq('username', username).single();
+    const { data: existing } = await supabase.from('mii_users').select('id').eq('username', username).maybeSingle();
     if (existing) {
       await supabase.from('mii_users').update({ full_name }).eq('username', username);
     } else {
       await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]);
     }
+  },
+
+  // Shop stats
+  async getShopStats(shop_no: number): Promise<{ totalBilled: number; totalAdvance: number; totalBalance: number }> {
+    const { data } = await supabase.from('mii_orders').select('amount, advance, balance').eq('shop_no', shop_no);
+    const rows = data || [];
+    return {
+      totalBilled: rows.reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
+      totalAdvance: rows.reduce((s: number, r: any) => s + Number(r.advance || 0), 0),
+      totalBalance: rows.reduce((s: number, r: any) => s + Number(r.balance || 0), 0),
+    };
   },
 
   // Dashboard
