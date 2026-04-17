@@ -16,12 +16,32 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 
 const PAGE_LIMIT = 15;
 
-const recalculateOrderTotals = async (orderId: number) => {
-  const { data: sRows } = await supabase.from('mii_orders_services').select('amount').eq('orders_id', orderId);
+const recalculateOrderTotals = async (orderId: any) => {
+  const id = Number(orderId);
+  const { data: sRows } = await supabase.from('mii_orders_services').select('amount').eq('orders_id', id);
   const totalAmount = (sRows || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
-  const { data: pRows } = await supabase.from('mii_payments_received').select('amount').eq('order_id', orderId);
+  const { data: pRows } = await supabase.from('mii_payments_received').select('amount').eq('order_id', id);
   const totalPaid = (pRows || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
-  await supabase.from('mii_orders').update({ amount: totalAmount, advance: totalPaid, balance: totalAmount - totalPaid }).eq('id', orderId);
+  await supabase.from('mii_orders').update({ 
+    amount: totalAmount, 
+    advance: totalPaid, 
+    balance: totalAmount - totalPaid 
+  }).eq('id', id);
+};
+
+const normalizeOrderServiceEntry = async (sId: number, qUnit: number | null, pType: number, qty: number, rate: number, amt: number) => {
+  const { data: master } = await supabase.from('mii_services').select('rate, unit').eq('id', sId).single();
+  let fRate = Number(rate || 0);
+  let fAmt = Number(amt || 0);
+  if (qUnit && !master?.unit) await supabase.from('mii_services').update({ unit: qUnit }).eq('id', sId);
+  if (pType === 1) {
+    if (!fRate && master?.rate) fRate = Number(master.rate);
+    fAmt = Math.round(fRate * qty * 100) / 100;
+  } else if (pType === 2 && !fRate && fAmt && qty > 0) {
+    fRate = Math.round((fAmt / qty) * 100) / 100;
+  }
+  if (fRate && !master?.rate) await supabase.from('mii_services').update({ rate: fRate }).eq('id', sId);
+  return { finalRate: Math.max(0, fRate), finalAmount: Math.max(0, fAmt) };
 };
 
 export default async (req: any, res: any) => {
@@ -45,7 +65,7 @@ export default async (req: any, res: any) => {
       if (!isAll) request = request.range(offset, offset + PAGE_LIMIT - 1);
       const { data, error, count } = await request;
       if (error) throw error;
-      return res.json({ data: data || [], total: count, page });
+      return res.status(200).json({ data: data || [], total: count, page });
     }
 
     if (path === '/clients' && req.method === 'POST') {
@@ -57,14 +77,14 @@ export default async (req: any, res: any) => {
       };
       const { data, error } = await supabase.from('mii_clients').insert([payload]).select();
       if (error) return res.status(error.code === '23505' ? 409 : 400).json({ error: error.message });
-      return res.json({ id: (data as any[])?.[0]?.id });
+      return res.status(200).json({ id: (data as any[])?.[0]?.id });
     }
 
     // --- STATUSES ---
     if (path === '/statuses' && req.method === 'GET') {
       const { data, error } = await supabase.from('mii_order_status').select('*').order('position');
       if (error) throw error;
-      return res.json(data || []);
+      return res.status(200).json(data || []);
     }
 
     // --- SERVICES ---
@@ -78,7 +98,7 @@ export default async (req: any, res: any) => {
       if (!isAll) request = request.range(offset, offset + PAGE_LIMIT - 1);
       const { data, error, count } = await request;
       if (error) throw error;
-      return res.json({ data: data || [], total: count, page });
+      return res.status(200).json({ data: data || [], total: count, page });
     }
 
     // --- ORDERS ---
@@ -93,14 +113,14 @@ export default async (req: any, res: any) => {
       };
       const { data, error, count } = await buildBaseQuery().select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' }).order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
-      return res.json({ data, total: count, page });
+      return res.status(200).json({ data, total: count, page });
     }
 
     if (path === '/orders' && req.method === 'POST') {
       const balance = Number(body.amount || 0) - Number(body.advance || 0);
       const { data, error } = await supabase.from('mii_orders').insert([{ ...body, balance, client: body.client_id, overall_order_status: body.status_id }]).select();
       if (error) throw error;
-      return res.json({ id: (data as any[])?.[0]?.id });
+      return res.status(200).json({ id: (data as any[])?.[0]?.id });
     }
 
     if (path.startsWith('/orders/') && req.method === 'PATCH') {
@@ -110,7 +130,7 @@ export default async (req: any, res: any) => {
       if (updates.status_id) { updates.overall_order_status = updates.status_id; delete updates.status_id; }
       const { error } = await supabase.from('mii_orders').update(updates).eq('id', Number(orderId));
       if (error) throw error;
-      return res.json({ success: true });
+      return res.status(200).json({ success: true });
     }
 
     if (path.startsWith('/orders/') && req.method === 'DELETE') {
@@ -120,7 +140,21 @@ export default async (req: any, res: any) => {
         supabase.from('mii_payments_received').delete().eq('order_id', Number(orderId)),
         supabase.from('mii_orders').delete().eq('id', Number(orderId))
       ]);
-      return res.json({ success: true });
+      return res.status(200).json({ success: true });
+    }
+
+    // --- ORDER SERVICES ---
+    if (path.match(/\/orders\/\d+\/services/) && req.method === 'POST') {
+      const orderId = path.split('/')[2];
+      const { finalRate, finalAmount } = await normalizeOrderServiceEntry(
+        body.services_id, body.quantity_unit, body.pricing_type, body.quantity, body.rate, body.amount
+      );
+      const { data, error } = await supabase.from('mii_orders_services').insert([{
+        ...body, orders_id: Number(orderId), rate: finalRate, amount: finalAmount
+      }]).select();
+      if (error) throw error;
+      await recalculateOrderTotals(orderId);
+      return res.status(200).json({ id: (data as any[])?.[0]?.id });
     }
 
     // --- PAYMENTS ---
@@ -129,14 +163,14 @@ export default async (req: any, res: any) => {
       const offset = (page - 1) * PAGE_LIMIT;
       const { data, count, error } = await supabase.from('mii_payments_received').select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation))', { count: 'exact' }).order('date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
-      return res.json({ data, total: count, page });
+      return res.status(200).json({ data, total: count, page });
     }
 
     if (path === '/payments' && req.method === 'POST') {
       const { data, error } = await supabase.from('mii_payments_received').insert([body]).select();
       if (error) throw error;
       await recalculateOrderTotals(Number(body.order_id));
-      return res.json({ id: (data as any[])?.[0]?.id });
+      return res.status(200).json({ id: (data as any[])?.[0]?.id });
     }
 
     // --- USERS ---
@@ -145,11 +179,11 @@ export default async (req: any, res: any) => {
       const { data: existing } = await supabase.from('mii_users').select('*').eq('username', username).single();
       if (existing) {
         await supabase.from('mii_users').update({ full_name }).eq('username', username);
-        return res.json({ success: true, id: existing.id });
+        return res.status(200).json({ success: true, id: (existing as any).id });
       }
       const { data, error } = await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]).select();
       if (error) throw error;
-      return res.json({ success: true, id: (data as any[])?.[0]?.id });
+      return res.status(200).json({ success: true, id: (data as any[])?.[0]?.id });
     }
 
     // --- DASHBOARD ---
@@ -157,12 +191,33 @@ export default async (req: any, res: any) => {
       const { data: p } = await supabase.from('mii_payments_received').select('amount');
       const { data: o } = await supabase.from('mii_orders').select('balance');
       const { count } = await supabase.from('mii_clients').select('id', { count: 'exact', head: true });
-      return res.json({
+      return res.status(200).json({
         total_revenue: (p || []).reduce((sum, item) => sum + Number(item.amount || 0), 0),
         total_pending: (o || []).reduce((sum, item) => sum + Number(item.balance || 0), 0),
         total_orders: (o || []).length,
         total_clients: count || 0
       });
+    }
+
+    if (path === '/dashboard/top-clients' && req.method === 'GET') {
+      const { data: clients } = await supabase.from('mii_clients').select('id,full_name,organisation');
+      const { data: orders } = await supabase.from('mii_orders').select('client,amount');
+      const clientMap: Record<string, any> = {};
+      (clients || []).forEach((c: any) => { clientMap[c.id] = { ...c, order_count: 0, total_spent: 0 }; });
+      (orders || []).forEach((o: any) => { if (clientMap[o.client]) { clientMap[o.client].order_count += 1; clientMap[o.client].total_spent += Number(o.amount || 0); } });
+      const top = Object.values(clientMap).filter((c: any) => c.order_count > 0).sort((a: any, b: any) => b.total_spent - a.total_spent).slice(0, 5);
+      return res.status(200).json(top);
+    }
+
+    if (path === '/dashboard/overdue' && req.method === 'GET') {
+      const today = new Date().toISOString().split('T')[0];
+      const { data, error } = await supabase.from('mii_orders').select('*, client_data:mii_clients(full_name), status_data:mii_order_status(name,color)')
+        .lt('due_date', today)
+        .not('overall_order_status', 'eq', 6)
+        .limit(10);
+      if (error) throw error;
+      const overdue = (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Overdue' }));
+      return res.status(200).json({ data: overdue });
     }
 
     return res.status(404).json({ error: `Route ${path} not found` });
