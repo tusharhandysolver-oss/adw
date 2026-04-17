@@ -36,7 +36,6 @@ export default function App() {
   const [clients, setClients] = useState<Client[]>([]);
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [overdueOrders, setOverdueOrders] = useState<Order[]>([]);
   const [orderPage, setOrderPage] = useState(1);
   const [orderPages, setOrderPages] = useState(1);
   const [orderTotal, setOrderTotal] = useState(0);
@@ -101,8 +100,7 @@ export default function App() {
         api.getOrders(),
         api.getClients(),
         api.getStatuses(),
-        api.getPayments(),
-        api.getOverdueOrders()
+        api.getPayments()
       ]);
 
       const getValue = (index: number) => {
@@ -114,13 +112,11 @@ export default function App() {
       const c = getValue(1);
       const s = getValue(2);
       const p = getValue(3);
-      const overdue = getValue(4);
 
       setOrders(Array.isArray(o.data) ? o.data : (Array.isArray(o) ? o : []));
       setClients(Array.isArray(c.data) ? c.data : (Array.isArray(c) ? c : []));
       setStatuses(Array.isArray(s) ? s : []);
       setPayments(Array.isArray(p.data) ? p.data : (Array.isArray(p) ? p : []));
-      setOverdueOrders(Array.isArray(overdue.data) ? overdue.data : (Array.isArray(overdue) ? overdue : []));
       setOrderPage(o.page || 1);
       setOrderPages(o.pages || 1);
       setOrderTotal(o.total || (o.data ? o.data.length : o.length || 0));
@@ -423,7 +419,7 @@ export default function App() {
     <div className="flex h-screen bg-gray-50/50 overflow-hidden font-sans text-gray-900 selection:bg-brand-orange-light selection:text-brand-orange-hover">
       <Sidebar currentScreen={currentScreen} setCurrentScreen={setCurrentScreen} onLogout={handleLogout} />
       <div className="flex-1 flex flex-col overflow-hidden relative">
-        <Header title={getPageTitle()} user={user} overdueOrders={overdueOrders} />
+        <Header title={getPageTitle()} user={user} />
         <main className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-8 pb-28 md:pb-8">
           {renderScreen()}
         </main>
