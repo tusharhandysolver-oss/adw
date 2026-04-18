@@ -64,7 +64,8 @@ export const api = {
 
   // Units
   async getUnits(): Promise<QuantityUnit[]> {
-    const { data } = await supabase.from('mii_quantity_units').select('*').order('name');
+    const { data, error } = await supabase.from('mii_quantity_unit').select('*').order('name');
+    if (error) console.error('Error fetching units:', error);
     return data || [
       { id: 1, name: 'pcs' },
       { id: 2, name: 'sqft' },
@@ -170,7 +171,7 @@ export const api = {
   async getPayments(page = 1): Promise<any> {
     const offset = (page - 1) * PAGE_LIMIT;
     const { data, count, error } = await supabase.from('mii_payments_received')
-      .select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation))', { count: 'exact' })
+      .select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation)), receiver:mii_users!received_by(full_name)', { count: 'exact' })
       .order('date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (error) throw error;

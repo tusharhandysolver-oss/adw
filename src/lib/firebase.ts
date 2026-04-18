@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from './supabase';
 
 type TestAuthUser = {
   id?: string;
@@ -13,25 +13,6 @@ type TestAuthConfig = {
 const globalScope = globalThis as typeof globalThis & {
   __ADW_TEST_AUTH__?: TestAuthConfig;
 };
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error(
-    "❌ Supabase credentials missing! Check your .env file and restart the dev server.\n" +
-    `Expected: VITE_SUPABASE_URL (Found: ${!!supabaseUrl}) and VITE_SUPABASE_ANON_KEY (Found: ${!!supabaseAnonKey})`
-  );
-}
-
-console.log("🚀 Supabase Client Initialized with:", supabaseUrl);
-
-// We use a fallback that clearly indicates a configuration error in the network tab
-// while preventing the SDK from crashing the entire app initialization.
-export const supabase = createClient(
-  supabaseUrl || 'https://config-error-missing-url.supabase.co', 
-  supabaseAnonKey || 'config-error-missing-key'
-);
 
 const getTestAuthConfig = () => globalScope.__ADW_TEST_AUTH__;
 

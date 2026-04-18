@@ -16,17 +16,16 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 
 const PAGE_LIMIT = 15;
 
-const recalculateOrderTotals = async (orderId: any) => {
-  const id = Number(orderId);
-  const { data: sRows } = await supabase.from('mii_orders_services').select('amount').eq('orders_id', id);
+const recalculateOrderTotals = async (orderId: number) => {
+  const { data: sRows } = await supabase.from('mii_orders_services').select('amount').eq('orders_id', orderId);
   const totalAmount = (sRows || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
-  const { data: pRows } = await supabase.from('mii_payments_received').select('amount').eq('order_id', id);
+  const { data: pRows } = await supabase.from('mii_payments_received').select('amount').eq('order_id', orderId);
   const totalPaid = (pRows || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
   await supabase.from('mii_orders').update({ 
     amount: totalAmount, 
     advance: totalPaid, 
     balance: totalAmount - totalPaid 
-  }).eq('id', id);
+  }).eq('id', orderId);
 };
 
 const normalizeOrderServiceEntry = async (sId: number, qUnit: number | null, pType: number, qty: number, rate: number, amt: number) => {

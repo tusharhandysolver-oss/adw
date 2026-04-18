@@ -3,6 +3,7 @@ import { User } from '../types';
 import { User as UserIcon, Mail, Calendar, ShieldCheck, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 import { EmptyState } from './EmptyState';
+import { api } from '../services/api';
 
 export function TeamScreen() {
   const [users, setUsers] = useState<User[]>([]);
@@ -12,9 +13,7 @@ export function TeamScreen() {
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/users');
-      if (!response.ok) throw new Error('Failed to fetch users');
-      const data = await response.json();
+      const data = await api.getUsers();
       setUsers(data);
       setError(null);
     } catch (err) {
@@ -69,14 +68,14 @@ export function TeamScreen() {
             <div className="flex items-center gap-4 mb-6">
               <img 
                 src={user.photo_url || 'https://i.pravatar.cc/150?u=admin'} 
-                alt={user.name} 
+                alt={user.full_name || user.username} 
                 className="w-14 h-14 rounded-2xl object-cover ring-4 ring-gray-50 group-hover:ring-brand-orange-light transition-all"
               />
               <div className="flex-1 min-w-0">
-                <h3 className="font-bold text-gray-900 truncate">{user.name}</h3>
+                <h3 className="font-bold text-gray-900 truncate">{user.full_name || user.username}</h3>
                 <div className="flex items-center gap-1.5 text-xs text-gray-500 mt-1">
                   <Mail className="w-3 h-3" />
-                  <span className="truncate">{user.email}</span>
+                  <span className="truncate">{user.username}</span>
                 </div>
               </div>
             </div>
