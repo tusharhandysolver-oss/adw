@@ -96,20 +96,27 @@ export default function App() {
     try {
       const results = await Promise.allSettled([
         api.getOrders(),
-        api.getClients(),
+        api.getClients('', 1, true),
         api.getStatuses(),
         api.getPayments()
       ]);
 
-      const getValue = (index: number) => {
+      const getValue = (index: number, name: string) => {
         const res = results[index];
-        return res.status === 'fulfilled' ? res.value : { data: [], total: 0 };
+        if (res.status === 'fulfilled') {
+          return res.value;
+        } else {
+          console.error(`❌ Error fetching ${name}:`, res.reason);
+          // Hum toast show kar sakte hain debug ke liye
+          if (typeof showToast === 'function') showToast(`Failed to fetch ${name}`);
+          return { data: [], total: 0 };
+        }
       };
 
-      const o = getValue(0);
-      const c = getValue(1);
-      const s = getValue(2);
-      const p = getValue(3);
+      const o = getValue(0, 'Orders');
+      const c = getValue(1, 'Clients');
+      const s = getValue(2, 'Statuses');
+      const p = getValue(3, 'Payments');
 
       setOrders(Array.isArray(o.data) ? o.data : (Array.isArray(o) ? o : []));
       setClients(Array.isArray(c.data) ? c.data : (Array.isArray(c) ? c : []));

@@ -41,7 +41,7 @@ export const api = {
     }
     const { data, error, count } = await q;
     if (error) throw error;
-    return { data: data || [], total: count, page };
+    return { data: data || [], total: count, page, pages: all ? 1 : Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async addClient(client: Partial<Client>): Promise<{ id: number }> {
     const payload = {
@@ -85,7 +85,7 @@ export const api = {
     }
     const { data, error, count } = await q;
     if (error) throw error;
-    return { data: data || [], total: count, page };
+    return { data: data || [], total: count, page, pages: all ? 1 : Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async addService(service: Partial<Service>): Promise<{ id: number }> {
     const { data, error } = await supabase.from('mii_services').insert([service]).select();
@@ -105,17 +105,17 @@ export const api = {
   async getOrders(shop_no?: number, page = 1): Promise<any> {
     const offset = (page - 1) * PAGE_LIMIT;
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (shop_no) q = q.eq('shop_no', shop_no);
     const { data, error, count } = await q;
     if (error) throw error;
-    return { data: data || [], total: count, page };
+    return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async getAllOrders(page = 1, all = false): Promise<any> {
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false });
     if (!all) {
       const offset = (page - 1) * PAGE_LIMIT;
@@ -123,13 +123,13 @@ export const api = {
     }
     const { data, error, count } = await q;
     if (error) throw error;
-    return { data: data || [], total: count, page };
+    return { data: data || [], total: count, page, pages: all ? 1 : Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async getOverallReport(page = 1, queryStr = ''): Promise<any> {
     const params = new URLSearchParams(queryStr.startsWith('&') ? queryStr.slice(1) : queryStr);
     const offset = (page - 1) * PAGE_LIMIT;
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (params.get('status_id')) q = q.eq('overall_order_status', params.get('status_id')!);
@@ -139,7 +139,7 @@ export const api = {
     }
     const { data, error, count } = await q;
     if (error) throw error;
-    return { data: data || [], total: count, page, statusCounts: [] };
+    return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT), statusCounts: [] };
   },
   async addOrder(order: Partial<Order>): Promise<{ id: number }> {
     const balance = Number((order as any).amount || 0) - Number((order as any).advance || 0);
@@ -175,7 +175,7 @@ export const api = {
       .order('date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (error) throw error;
-    return { data: data || [], total: count, page };
+    return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async getOrderPayments(orderId: number): Promise<Payment[]> {
     const { data, error } = await supabase.from('mii_payments_received')
@@ -210,11 +210,19 @@ export const api = {
   },
   async syncUser(user: { username: string; full_name: string }): Promise<void> {
     const { username, full_name } = user;
-    const { data: existing } = await supabase.from('mii_users').select('id').eq('username', username).maybeSingle();
+    const { data: existing, error: selectError } = await supabase.from('mii_users').select('id').eq('username', username).maybeSingle();
+    
+    if (selectError) {
+      console.error('❌ syncUser select error:', selectError);
+      return;
+    }
+
     if (existing) {
-      await supabase.from('mii_users').update({ full_name }).eq('username', username);
+      const { error: updateError } = await supabase.from('mii_users').update({ full_name }).eq('username', username);
+      if (updateError) console.error('❌ syncUser update error:', updateError);
     } else {
-      await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]);
+      const { error: insertError } = await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]);
+      if (insertError) console.error('❌ syncUser insert error:', insertError);
     }
   },
 
