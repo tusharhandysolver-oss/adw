@@ -186,7 +186,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     const payload = { ...newOS };
     const s = services.find(sv => sv.id === payload.services_id);
     
-    if (s && ((payload.quantity_unit && !s.unit) || (payload.rate && !s.rate))) {
+    // Allow updating master only if payload values are valid (>0) and master is currently null/undefined
+    if (s && ((payload.quantity_unit > 0 && !s.unit) || (payload.rate > 0 && !s.rate))) {
       const updatedMaster = { ...s, unit: s.unit || payload.quantity_unit, rate: s.rate || payload.rate };
       await api.updateService(s.id, updatedMaster);
     }
@@ -952,10 +953,10 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                         <td className="px-2 sm:px-4 py-4 text-center w-1/6">
                           <input 
                             type="number" 
-                            step="0.01" 
+                            step="any" 
                             aria-label="Service rate"
                             className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center" 
-                            value={newOS.rate} 
+                            value={newOS.rate || ''} 
                             onChange={(e) => setNewOS({...newOS, rate: Number(e.target.value)})} 
                           />
                         </td>
