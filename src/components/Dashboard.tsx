@@ -82,7 +82,7 @@ export const Dashboard: React.FC = () => {
     <div className="space-y-10 p-4 lg:p-6 max-w-7xl mx-auto">
       {/* Shop Filter */}
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-black text-gray-900 tracking-tight">Executive Overview</h2>
+        <h2 className="text-2xl font-black text-gray-900 tracking-tight">Overview</h2>
         <div className="flex bg-gray-100 p-1 rounded-2xl border border-gray-200 shadow-sm">
           {[
             { id: 0, label: 'All Shops' },
@@ -119,9 +119,9 @@ export const Dashboard: React.FC = () => {
             <div className={`${card.bg} ${card.color} p-4 rounded-[1.5rem] relative z-10 transition-transform duration-500 group-hover:scale-110 shadow-sm`}>
               <card.icon size={28} />
             </div>
-            <div className="relative z-10">
+            <div className="relative z-10 min-w-0 flex-1">
               <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 mb-1">{card.label}</p>
-              <p className="text-4xl font-black text-gray-900 tracking-tighter">
+              <p className="text-2xl sm:text-3xl lg:text-4xl font-black text-gray-900 tracking-tighter truncate" title={card.isCurrency === false ? String(card.value) : `₹${card.value}`}>
                 {card.isCurrency === false ? card.value : `₹${new Intl.NumberFormat('en-IN').format(Math.round(card.value))}`}
               </p>
             </div>

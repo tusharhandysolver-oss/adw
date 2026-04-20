@@ -165,14 +165,12 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm uppercase tracking-[0.24em] text-brand-orange">All Orders</p>
-            <h1 className="mt-2 text-2xl font-semibold text-slate-900">Order pipeline by due date and status</h1>
-            <p className="mt-2 text-sm text-slate-500 max-w-2xl">Filter order rows by due date, status and stage. Download an invoice PDF for any order row.</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2">
-            <div className="rounded-3xl bg-slate-50 px-5 py-4 text-sm font-semibold text-slate-900">
+          <div className="flex gap-3">
+            <div className="rounded-2xl bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900 border border-slate-100">
               Due orders: <span className="text-brand-orange">{filteredByDue.length}</span>
             </div>
-            <div className="rounded-3xl bg-slate-50 px-5 py-4 text-sm font-semibold text-slate-900">
+            <div className="rounded-2xl bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900 border border-slate-100">
               Active results: <span className="text-brand-orange">{highlightTotal}</span>
             </div>
           </div>
@@ -192,7 +190,9 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
           </div>
 
           <div className="flex items-center gap-3 overflow-x-auto py-1">
-            {Object.entries(statusMap).map(([statusId, statusDef]) => {
+            {Object.entries(statusMap)
+              .filter(([id]) => id !== '7') // Remove Cancelled from UI filter
+              .map(([statusId, statusDef]) => {
               const count = statusCounts[Number(statusId)] || 0;
               return (
                 <button

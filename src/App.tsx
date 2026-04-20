@@ -436,9 +436,9 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen bg-gray-50/50 overflow-hidden font-sans text-gray-900 selection:bg-brand-orange-light selection:text-brand-orange-hover">
-      <Sidebar currentScreen={currentScreen} setCurrentScreen={setCurrentScreen} onLogout={handleLogout} />
-      <div className="flex-1 flex flex-col overflow-hidden relative">
+    <div className="flex h-screen bg-gray-50/50 overflow-hidden font-sans text-gray-900 selection:bg-brand-orange-light selection:text-brand-orange-hover" style={{ scrollbarGutter: 'stable' }}>
+      <Sidebar currentScreen={currentScreen} setCurrentScreen={setCurrentScreen} onLogout={handleLogout} className="flex-none h-full" />
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
         <Header title={getPageTitle()} user={user} />
         <main className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-8 pb-28 md:pb-8">
           {renderScreen()}
