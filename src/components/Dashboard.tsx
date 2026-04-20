@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { api } from '../services/api';
 import { Order } from '../types';
 import { format } from 'date-fns';
-import { AlertCircle, Clock, TrendingUp, Users, ShoppingBag, Wallet, Trophy, Calendar } from 'lucide-react';
+import { AlertCircle, Clock, TrendingUp, TrendingDown, Users, ShoppingBag, Wallet, Trophy, Calendar, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Pagination } from './Pagination';
 import { cn } from '../lib/utils';
@@ -71,8 +71,24 @@ export const Dashboard: React.FC = () => {
     );
   }
 
+  // Calculate Revenue Trend (Current vs Previous Month)
+  const revenueTrend = useMemo(() => {
+    if (!Array.isArray(revenueData) || revenueData.length < 2) return { percent: 0, isPositive: true };
+    
+    // Sort by month to ensure chronological comparison
+    const sorted = [...revenueData].sort((a, b) => a.month.localeCompare(b.month));
+    const currentMonthRev = sorted[sorted.length - 1].revenue || 0;
+    const prevMonthRev = sorted[sorted.length - 2].revenue || 0;
+
+    if (prevMonthRev === 0) return { percent: currentMonthRev > 0 ? 100 : 0, isPositive: true };
+
+    const diff = currentMonthRev - prevMonthRev;
+    const percent = (diff / prevMonthRev) * 100;
+    return { percent, isPositive: percent >= 0 };
+  }, [revenueData]);
+
   const summaryCards = [
-    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent' },
+    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: revenueTrend.isPositive ? TrendingUp : TrendingDown, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent', trend: revenueTrend.percent, isPositive: revenueTrend.isPositive },
     { label: 'Pending Balance', value: summary?.total_pending || 0, icon: Wallet, color: 'text-red-600', bg: 'bg-red-50', gradient: 'from-red-500/20 to-transparent' },
     { label: 'Total Orders', value: summary?.total_orders || 0, icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', isCurrency: false, gradient: 'from-blue-500/20 to-transparent' },
     { label: 'Total Clients', value: summary?.total_clients || 0, icon: Users, color: 'text-purple-600', bg: 'bg-purple-50', isCurrency: false, gradient: 'from-purple-500/20 to-transparent' },
