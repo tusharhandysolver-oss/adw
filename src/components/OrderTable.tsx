@@ -30,12 +30,11 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <div>
           <h2 className="text-sm font-semibold text-gray-900">Orders</h2>
-          <p className="text-xs text-gray-500">Create and update orders with a full form.</p>
         </div>
         <button
           onClick={onCreate}
           aria-label="Create new order"
-          className="inline-flex items-center gap-2 px-3 py-2 bg-brand-orange text-white rounded-xl text-xs font-semibold hover:bg-brand-orange-hover transition-colors"
+          className="inline-flex items-center gap-2 px-6 py-3 bg-brand-orange text-white rounded-xl text-xs font-bold hover:bg-brand-orange-hover transition-all shadow-md active:scale-95 ml-2"
         >
           <Plus className="w-4 h-4" />
           New Order

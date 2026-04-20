@@ -121,7 +121,7 @@ export const Dashboard: React.FC = () => {
             </div>
             <div className="relative z-10 min-w-0 flex-1">
               <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 mb-1">{card.label}</p>
-              <p className="text-2xl sm:text-3xl lg:text-4xl font-black text-gray-900 tracking-tighter truncate" title={card.isCurrency === false ? String(card.value) : `₹${card.value}`}>
+              <p className="text-xl sm:text-2xl lg:text-3xl font-black text-gray-900 tracking-tighter" title={card.isCurrency === false ? String(card.value) : `₹${card.value}`}>
                 {card.isCurrency === false ? card.value : `₹${new Intl.NumberFormat('en-IN').format(Math.round(card.value))}`}
               </p>
             </div>

@@ -64,7 +64,7 @@ export function Sidebar({ currentScreen, setCurrentScreen, onLogout }: SidebarPr
           )}
         </div>
 
-        <div className="flex-1 py-6 flex flex-col gap-2 px-4 overflow-y-auto">
+        <div className="flex-1 py-6 flex flex-col gap-2 px-4 overflow-y-auto overflow-x-hidden">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = currentScreen === item.id;

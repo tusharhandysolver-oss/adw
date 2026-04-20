@@ -45,26 +45,7 @@ export function FilterBar({
 
   return (
     <section className="space-y-6 rounded-[32px] border border-slate-200/80 bg-white/95 p-5 shadow-[0_30px_60px_-40px_rgba(15,23,42,0.18)] backdrop-blur-xl">
-      <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
-        <div className="flex flex-wrap items-center gap-3">
-          {Array.isArray(statuses) && statuses.map(status => (
-            <button
-              key={status.id}
-              onClick={() => toggleStatus(status.id)}
-              className={cn(
-                'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all',
-                statusFilter.includes(status.id)
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              )}
-            >
-              <span>{status.name}</span>
-              <span className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-white">
-                {getStatusCount(status.id)}
-              </span>
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-end gap-4">
 
         <div className="flex flex-wrap items-center gap-3 justify-end">
           <div className="relative">
