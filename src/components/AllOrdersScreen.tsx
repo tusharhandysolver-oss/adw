@@ -74,13 +74,15 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
         const normalized = (ordersResponse.data || ordersResponse).map((order: any) => ({
           ...order,
           client_id: order.client_id ?? order.client,
-          client: {
+          client: order.client_data || {
             id: order.client_id ?? order.client,
-            full_name: order.client_full_name || order.client_name || '',
+            full_name: order.client_full_name || order.client_name || 'N/A',
             organisation: order.client_organisation || '',
-            phone: order.client_phone || ''
+            phone: order.client_phone || '',
+            email: order.client_email || ''
           },
           status_id: order.status_id ?? order.overall_order_status,
+          status: order.status_data,
           assigned_to: order.assigned_to,
           items: order.items ?? [],
         }));

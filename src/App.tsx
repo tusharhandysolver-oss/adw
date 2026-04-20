@@ -163,11 +163,27 @@ export default function App() {
 
   const enrichedOrders = useMemo(() => {
     if (!Array.isArray(orders)) return [];
-    return (orders as Order[]).map((order: Order) => ({
-      ...order,
-      client: order.client || clients.find(c => c.id === (order.client_id || (order as any).client)),
-      status: order.status || statuses.find(s => s.id === (order.status_id || (order as any).overall_order_status))
-    }));
+    return (orders as Order[]).map((order: any) => {
+      // Favor joined data, fallback to denormalized fields, then search in global state
+      const clientObj = order.client_data || order.client || {
+        full_name: order.client_full_name || order.client_name || 'N/A',
+        phone: order.client_phone || '',
+        email: order.client_email || order.email || '',
+        organisation: order.client_organisation || ''
+      };
+      
+      if (typeof clientObj === 'number') {
+        return { ...order, client: clients.find(c => c.id === clientObj), status: statuses.find(s => s.id === (order.status_id || order.overall_order_status)) };
+      }
+
+      const statusObj = order.status_data || order.status || statuses.find(s => s.id === (order.status_id || order.overall_order_status));
+
+      return {
+        ...order,
+        client: clientObj,
+        status: statusObj
+      };
+    });
   }, [orders, clients, statuses]);
  
   const enrichedPayments = useMemo(() => {

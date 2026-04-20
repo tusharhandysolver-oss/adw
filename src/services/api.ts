@@ -105,7 +105,7 @@ export const api = {
   async getOrders(shop_no?: number, page = 1): Promise<any> {
     const offset = (page - 1) * PAGE_LIMIT;
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone,email), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (shop_no) q = q.eq('shop_no', shop_no);
@@ -115,7 +115,7 @@ export const api = {
   },
   async getAllOrders(page = 1, all = false): Promise<any> {
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone,email), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false });
     if (!all) {
       const offset = (page - 1) * PAGE_LIMIT;
@@ -129,7 +129,7 @@ export const api = {
     const params = new URLSearchParams(queryStr.startsWith('&') ? queryStr.slice(1) : queryStr);
     const offset = (page - 1) * PAGE_LIMIT;
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone,email), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (params.get('status_id')) q = q.eq('overall_order_status', params.get('status_id')!);
