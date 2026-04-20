@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
 import { Order } from '../types';
 import { format } from 'date-fns';
-import { AlertCircle, Clock, TrendingUp, TrendingDown, Users, ShoppingBag, Wallet, Trophy, Calendar, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { AlertCircle, Clock, TrendingUp, Users, ShoppingBag, Wallet, Trophy, Calendar } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Pagination } from './Pagination';
 import { cn } from '../lib/utils';
@@ -71,23 +71,8 @@ export const Dashboard: React.FC = () => {
     );
   }
 
-  // Calculate Revenue Trend
-  const revenueTrend = (() => {
-    if (!Array.isArray(revenueData) || revenueData.length < 2) return { percent: 0, isPositive: true };
-    
-    const sorted = [...revenueData].sort((a, b) => a.month.localeCompare(b.month));
-    const currentMonth = sorted[sorted.length - 1].revenue || 0;
-    const prevMonth = sorted[sorted.length - 2].revenue || 0;
-
-    if (prevMonth === 0) return { percent: currentMonth > 0 ? 100 : 0, isPositive: true };
-
-    const diff = currentMonth - prevMonth;
-    const percent = (diff / prevMonth) * 100;
-    return { percent, isPositive: percent >= 0 };
-  })();
-
   const summaryCards = [
-    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: revenueTrend.isPositive ? TrendingUp : TrendingDown, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent', trend: revenueTrend.percent, isPositive: revenueTrend.isPositive },
+    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent' },
     { label: 'Pending Balance', value: summary?.total_pending || 0, icon: Wallet, color: 'text-red-600', bg: 'bg-red-50', gradient: 'from-red-500/20 to-transparent' },
     { label: 'Total Orders', value: summary?.total_orders || 0, icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', isCurrency: false, gradient: 'from-blue-500/20 to-transparent' },
     { label: 'Total Clients', value: summary?.total_clients || 0, icon: Users, color: 'text-purple-600', bg: 'bg-purple-50', isCurrency: false, gradient: 'from-purple-500/20 to-transparent' },
@@ -132,7 +117,7 @@ export const Dashboard: React.FC = () => {
           >
             <div className={cn("absolute inset-0 bg-gradient-to-br opacity-0 group-hover:opacity-100 transition-opacity duration-500", card.gradient)} />
             <div className={`${card.bg} ${card.color} p-4 rounded-[1.5rem] relative z-10 transition-transform duration-500 group-hover:scale-110 shadow-sm`}>
-              <card.icon size={28} className={cn(card.label === 'Total Revenue' && !card.isPositive && "text-red-600")} />
+              <card.icon size={28} />
             </div>
             <div className="relative z-10 min-w-0 flex-1">
               <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 mb-1">{card.label}</p>
