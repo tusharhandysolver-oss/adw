@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
 
 const corsHeaders = {
@@ -8,7 +9,12 @@ const corsHeaders = {
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  console.error("❌ CRITICAL: Supabase credentials missing. Check your .env file.");
+}
+
+const supabase = createClient(SUPABASE_URL || 'https://placeholder.supabase.co', SUPABASE_SERVICE_ROLE_KEY || 'placeholder');
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.warn("⚠️ Supabase credentials missing in environment variables.");
@@ -110,7 +116,7 @@ export default async (req: any, res: any) => {
         if (query.search) base = base.or(`id.eq.${parseInt(query.search as string) || 0},client_full_name.ilike.%${query.search}%,client_phone.ilike.%${query.search}%`);
         return base;
       };
-      const { data, error, count } = await buildBaseQuery().select('*, client_data:mii_clients(id,full_name), status_data:mii_order_status(id,name,color)', { count: 'exact' }).order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
+      const { data, error, count } = await buildBaseQuery().select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' }).order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
       return res.status(200).json({ data, total: count, page });
     }
@@ -160,9 +166,10 @@ export default async (req: any, res: any) => {
     if (path === '/payments' && req.method === 'GET') {
       const page = parseInt(query.page as string) || 1;
       const offset = (page - 1) * PAGE_LIMIT;
-      const { data, count, error } = await supabase.from('mii_payments_received').select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation))', { count: 'exact' }).order('date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
+      const { data, count, error } = await supabase.from('mii_payments_received').select('*, order_details:mii_orders(id, client_data:mii_clients!client(full_name, organisation, phone)), receiver:mii_users!received_by(username)', { count: 'exact' }).order('date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
-      return res.status(200).json({ data, total: count, page });
+      const mapped = (data || []).map((p: any) => ({ ...p, received_by_name: p.receiver?.username || 'System', client: p.order_details?.client_data }));
+      return res.status(200).json({ data: mapped, total: count, page });
     }
 
     if (path === '/payments' && req.method === 'POST') {
@@ -187,9 +194,17 @@ export default async (req: any, res: any) => {
 
     // --- DASHBOARD ---
     if (path === '/dashboard/summary' && req.method === 'GET') {
-      const { data: p } = await supabase.from('mii_payments_received').select('amount');
-      const { data: o } = await supabase.from('mii_orders').select('balance');
-      const { count } = await supabase.from('mii_clients').select('id', { count: 'exact', head: true });
+      const shopNo = query.shop_no ? Number(query.shop_no) : null;
+      
+      let pQuery = supabase.from('mii_payments_received').select('amount, order_ref:mii_orders!inner(shop_no)');
+      let oQuery = supabase.from('mii_orders').select('balance, shop_no');
+      
+      if (shopNo) {
+        pQuery = pQuery.eq('mii_orders.shop_no', shopNo);
+        oQuery = oQuery.eq('shop_no', shopNo);
+      }
+
+      const [{ data: p }, { data: o }, { count }] = await Promise.all([pQuery, oQuery, supabase.from('mii_clients').select('id', { count: 'exact', head: true })]);
       return res.status(200).json({
         total_revenue: (p || []).reduce((sum, item) => sum + Number(item.amount || 0), 0),
         total_pending: (o || []).reduce((sum, item) => sum + Number(item.balance || 0), 0),
@@ -199,8 +214,12 @@ export default async (req: any, res: any) => {
     }
 
     if (path === '/dashboard/top-clients' && req.method === 'GET') {
+      const shopNo = query.shop_no ? Number(query.shop_no) : null;
       const { data: clients } = await supabase.from('mii_clients').select('id,full_name,organisation');
-      const { data: orders } = await supabase.from('mii_orders').select('client,amount');
+      let oQuery = supabase.from('mii_orders').select('client,amount,shop_no');
+      if (shopNo) oQuery = oQuery.eq('shop_no', shopNo);
+      const { data: orders } = await oQuery;
+      
       const clientMap: Record<string, any> = {};
       (clients || []).forEach((c: any) => { clientMap[c.id] = { ...c, order_count: 0, total_spent: 0 }; });
       (orders || []).forEach((o: any) => { if (clientMap[o.client]) { clientMap[o.client].order_count += 1; clientMap[o.client].total_spent += Number(o.amount || 0); } });
@@ -209,13 +228,15 @@ export default async (req: any, res: any) => {
     }
 
     if (path === '/dashboard/overdue' && req.method === 'GET') {
+      const shopNo = query.shop_no ? Number(query.shop_no) : null;
       const today = new Date().toISOString().split('T')[0];
-      const { data, error } = await supabase.from('mii_orders').select('*, client_data:mii_clients(full_name), status_data:mii_order_status(name,color)')
+      let q = supabase.from('mii_orders').select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)')
         .lt('due_date', today)
-        .not('overall_order_status', 'eq', 6)
-        .limit(10);
+        .not('overall_order_status', 'eq', 6);
+      if (shopNo) q = q.eq('shop_no', shopNo);
+      const { data, error } = await q.limit(10);
       if (error) throw error;
-      const overdue = (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Overdue' }));
+      const overdue = (data || []).map((o: any) => ({ ...o, client: o.client_data, status: o.status_data }));
       return res.status(200).json({ data: overdue });
     }
 

@@ -225,7 +225,7 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
           ) : (
             currentPageOrders.map((order) => {
               const stage = order.stage ? stageMap[order.stage] : undefined;
-              const StatusBadge = statusMap[order.status_id] || { label: 'Unknown', badge: 'bg-slate-100 text-slate-700' };
+              const statusData = (order as any).status_data;
               const StageIcon = stage ? stage.icon : Layers;
               return (
                 <div key={order.id} className="bg-white border border-slate-100 rounded-[2rem] p-6 space-y-5 shadow-[0_8px_30px_rgb(0,0,0,0.03)] active:scale-[0.98] transition-all">
@@ -234,13 +234,13 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
                       <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Order ID</span>
                       <p className="text-lg font-black text-slate-900 leading-none mt-1">#{order.id}</p>
                     </div>
-                    <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-sm ${StatusBadge.badge}`}>{StatusBadge.label}</span>
+                    <span style={{ backgroundColor: statusData?.color + '20', color: statusData?.color }} className="px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-sm">{statusData?.name || 'New Order'}</span>
                   </div>
                   
                   <div className="grid grid-cols-2 gap-6 pt-2 border-t border-slate-50">
                     <div>
                       <p className="text-[9px] text-slate-400 uppercase font-black tracking-widest">Customer</p>
-                      <p className="text-xs font-bold text-slate-900 mt-1 truncate">{order.client_full_name || order.client_name || 'Personal'}</p>
+                      <p className="text-xs font-bold text-slate-900 mt-1 truncate">{(order as any).client_data?.organisation || (order as any).client_data?.full_name || 'Personal'}</p>
                     </div>
                     <div>
                       <p className="text-[9px] text-slate-400 uppercase font-black tracking-widest">Dead-Line</p>
@@ -297,7 +297,7 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
               ) : (
                 currentPageOrders.map((order) => {
                   const stage = order.stage ? stageMap[order.stage] : undefined;
-                  const StatusBadge = statusMap[order.status_id] || { label: 'Unknown', color: 'text-slate-700 bg-slate-100', badge: 'bg-slate-100 text-slate-700' };
+                  const statusData = (order as any).status_data;
                   const AssignedIcon = order.assigned_to ? Users : Clock;
                   const AssignedName = getAssignedName(order);
                   const StageIcon = stage ? stage.icon : Layers;
@@ -308,8 +308,8 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
                         <div className="mt-1 text-xs text-slate-500">{order.title || order.service || 'Order details'}</div>
                       </td>
                       <td className="px-5 py-4 align-top">
-                        <div className="text-sm font-medium text-slate-900">{order.client_full_name || order.client_name || 'Unknown'}</div>
-                        <div className="mt-1 text-xs text-slate-500">{order.client_phone || order.contact_person || 'No phone'}</div>
+                        <div className="text-sm font-medium text-slate-900">{(order as any).client_data?.full_name}</div>
+                        <div className="mt-1 text-xs text-slate-500">{(order as any).client_data?.organisation} • {(order as any).client_data?.phone}</div>
                       </td>
                       <td className="px-5 py-4 align-top text-sm text-slate-700">{parseOrderDate(order.due_date) ? format(parseOrderDate(order.due_date) as Date, 'dd/MM/yyyy') : 'N/A'}</td>
                       <td className="px-5 py-4 align-top">
@@ -326,7 +326,7 @@ export function AllOrdersScreen({ onDownload }: AllOrdersScreenProps) {
                       </td>
                       <td className="px-5 py-4 align-top text-sm font-semibold text-slate-900">₹{order.amount?.toLocaleString('en-IN') || '0'}</td>
                       <td className="px-5 py-4 align-top">
-                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${StatusBadge.badge}`}>{StatusBadge.label}</span>
+                        <span style={{ backgroundColor: statusData?.color + '20', color: statusData?.color }} className="inline-flex rounded-full px-3 py-1 text-xs font-semibold">{statusData?.name || 'New'}</span>
                       </td>
                       <td className="px-5 py-4 align-top text-right">
                         <button

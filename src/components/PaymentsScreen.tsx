@@ -27,7 +27,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
   const [paymentList, setPaymentList] = useState<Payment[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [quickPayment, setQuickPayment] = useState({
-    order_id: 0, // Changed to order_id
+    order_id: 0,
     amount: 0,
     date: format(new Date(), 'yyyy-MM-dd'),
     received_by: 0,
@@ -37,11 +37,15 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
 
   useEffect(() => {
     const fetchUsers = async () => {
-      const u = await api.getUsers(); // This might return an error object if the API fails
-      const userData = Array.isArray(u) ? u : [];
-      setUsers(userData);
-      if (u.length > 0 && quickPayment.received_by === 0) {
-        setQuickPayment(prev => ({ ...prev, received_by: Number(u[0].id) }));
+      try {
+        const u = await api.getUsers();
+        const userData = Array.isArray(u) ? u : [];
+        setUsers(userData);
+        if (userData.length > 0 && quickPayment.received_by === 0) {
+          setQuickPayment(prev => ({ ...prev, received_by: Number(userData[0].id) }));
+        }
+      } catch (error) {
+        console.error("Failed to fetch users:", error);
       }
     };
     fetchUsers();
@@ -80,7 +84,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
 
   const handleQuickSave = async () => {
     if (!quickPayment.order_id || quickPayment.amount <= 0) {
-      alert("Please select an order and enter an amount"); // This alert still refers to 'order'
+      alert("Please select an order and enter an amount");
       return;
     }
     setIsSubmitting(true);
@@ -88,7 +92,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
       await api.addPayment(quickPayment);
       onSuccess(`Payment of ${formatCurrency(quickPayment.amount)} recorded successfully!`);
       setQuickPayment({
-        ...quickPayment, // This still refers to 'order'
+        ...quickPayment,
         order_id: 0,
         amount: 0,
         description: ''
@@ -243,7 +247,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
                     value={quickPayment.received_by}
                     onChange={(e) => setQuickPayment({...quickPayment, received_by: Number(e.target.value)})}
                   >
-                    {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                    {users.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
                   </select>
                 </td>
                 <td className="px-6 py-4 text-right">
@@ -272,7 +276,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-brand-orange font-medium text-sm">
-                        Order #{payment.order_id} // Changed to order_id
+                        Order #{payment.order_id}
                       </span>
                       <p className="text-xs text-gray-400">{payment.client?.organisation || payment.client?.full_name}</p>
                     </td>

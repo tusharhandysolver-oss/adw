@@ -105,7 +105,7 @@ export const api = {
   async getOrders(shop_no?: number, page = 1): Promise<any> {
     const offset = (page - 1) * PAGE_LIMIT;
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (shop_no) q = q.eq('shop_no', shop_no);
@@ -115,7 +115,7 @@ export const api = {
   },
   async getAllOrders(page = 1, all = false): Promise<any> {
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false });
     if (!all) {
       const offset = (page - 1) * PAGE_LIMIT;
@@ -129,7 +129,7 @@ export const api = {
     const params = new URLSearchParams(queryStr.startsWith('&') ? queryStr.slice(1) : queryStr);
     const offset = (page - 1) * PAGE_LIMIT;
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
+      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
       .order('order_date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (params.get('status_id')) q = q.eq('overall_order_status', params.get('status_id')!);
@@ -171,11 +171,12 @@ export const api = {
   async getPayments(page = 1): Promise<any> {
     const offset = (page - 1) * PAGE_LIMIT;
     const { data, count, error } = await supabase.from('mii_payments_received')
-      .select('*, order_details:mii_orders(id, client_data:mii_clients(full_name, organisation)), receiver:mii_users!received_by(full_name)', { count: 'exact' })
+      .select('*, order_details:mii_orders(id, client_data:mii_clients!client(full_name, organisation, phone)), receiver:mii_users!received_by(username)', { count: 'exact' })
       .order('date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (error) throw error;
-    return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT) };
+    const mapped = (data || []).map((p: any) => ({ ...p, received_by_name: p.receiver?.username || 'System', client: p.order_details?.client_data }));
+    return { data: mapped, total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async getOrderPayments(orderId: number): Promise<Payment[]> {
     const { data, error } = await supabase.from('mii_payments_received')
@@ -241,27 +242,35 @@ export const api = {
   async getDashboardStats(): Promise<any[]> {
     return [];
   },
-  async getOverdueOrders(_page = 1): Promise<any> {
+  async getOverdueOrders(page = 1, shop_no?: number): Promise<any> {
     const today = new Date().toISOString().split('T')[0];
-    const { data, error } = await supabase.from('mii_orders')
-      .select('*, client_data:mii_clients(full_name), status_data:mii_order_status(name,color)')
+    let q = supabase.from('mii_orders')
+      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone), status_data:mii_order_status!overall_order_status(id,name,color)')
       .lt('due_date', today)
-      .not('overall_order_status', 'eq', 6)
-      .limit(10);
+      .not('overall_order_status', 'eq', 6);
+    
+    if (shop_no) q = q.eq('shop_no', shop_no);
+    
+    const { data, error } = await q.limit(10);
     if (error) throw error;
-    const overdue = (data || []).map((o: any) => ({
-      ...o,
-      client_name: o.client_data?.full_name || 'N/A',
-      status_name: o.status_data?.name || 'Overdue'
-    }));
+    const overdue = (data || []).map((o: any) => ({ ...o, client: o.client_data, status: o.status_data }));
     return { data: overdue };
   },
-  async getDashboardSummary(): Promise<any> {
+  async getDashboardSummary(shop_no?: number): Promise<any> {
+    let pQuery = supabase.from('mii_payments_received').select('amount, order_ref:mii_orders!inner(shop_no)');
+    let oQuery = supabase.from('mii_orders').select('balance, shop_no');
+    
+    if (shop_no) {
+      pQuery = pQuery.eq('mii_orders.shop_no', shop_no);
+      oQuery = oQuery.eq('shop_no', shop_no);
+    }
+
     const [{ data: p }, { data: o }, { count }] = await Promise.all([
-      supabase.from('mii_payments_received').select('amount'),
-      supabase.from('mii_orders').select('balance'),
+      pQuery,
+      oQuery,
       supabase.from('mii_clients').select('id', { count: 'exact', head: true })
     ]);
+
     return {
       total_revenue: (p || []).reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0),
       total_pending: (o || []).reduce((sum: number, item: any) => sum + Number(item.balance || 0), 0),
@@ -269,11 +278,12 @@ export const api = {
       total_clients: count || 0
     };
   },
-  async getTopClients(): Promise<any[]> {
-    const [{ data: clients }, { data: orders }] = await Promise.all([
-      supabase.from('mii_clients').select('id,full_name,organisation'),
-      supabase.from('mii_orders').select('client,amount')
-    ]);
+  async getTopClients(shop_no?: number): Promise<any[]> {
+    const { data: clients } = await supabase.from('mii_clients').select('id,full_name,organisation');
+    let oQuery = supabase.from('mii_orders').select('client,amount,shop_no');
+    if (shop_no) oQuery = oQuery.eq('shop_no', shop_no);
+    const { data: orders } = await oQuery;
+
     const clientMap: Record<string, any> = {};
     (clients || []).forEach((c: any) => { clientMap[c.id] = { ...c, order_count: 0, total_spent: 0 }; });
     (orders || []).forEach((o: any) => {
@@ -306,27 +316,5 @@ export const api = {
       .eq('orders_id', orderId);
     if (error) throw error;
     return data || [];
-  },
-  async addOrderService(orderId: number, service: any): Promise<any> {
-    const { finalRate, finalAmount } = await normalizeOrderServiceEntry(
-      service.services_id, service.quantity_unit, service.pricing_type,
-      service.quantity, service.rate, service.amount
-    );
-    const { data, error } = await supabase.from('mii_orders_services').insert([{
-      ...service, orders_id: orderId, rate: finalRate, amount: finalAmount
-    }]).select();
-    if (error) throw error;
-    await recalculateOrderTotals(orderId);
-    return { id: (data as any[])?.[0]?.id };
-  },
-  async deleteOrderService(id: number): Promise<void> {
-    const { data: svc } = await supabase.from('mii_orders_services').select('orders_id').eq('id', id).single();
-    const { error } = await supabase.from('mii_orders_services').delete().eq('id', id);
-    if (error) throw error;
-    if ((svc as any)?.orders_id) await recalculateOrderTotals(Number((svc as any).orders_id));
-  },
-  async updateOrderService(id: number, updates: any): Promise<void> {
-    const { error } = await supabase.from('mii_orders_services').update(updates).eq('id', id);
-    if (error) throw error;
   }
 };

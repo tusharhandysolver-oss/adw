@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Order, Client, OrderStatus, Service, QuantityUnit, Payment, User, OrderService } from '../types';
-import { X, Receipt, Plus, UserPlus, Trash2, CreditCard, Calendar as CalendarIcon, Search, Check } from 'lucide-react';
+import { X, Receipt, Plus, UserPlus, Trash2, CreditCard, Calendar as CalendarIcon, Search, Check, Pencil } from 'lucide-react';
 import { motion } from 'motion/react';
 import { api } from '../services/api';
 import { format } from 'date-fns';
@@ -289,7 +289,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     if (!newPayment.amount || !newPayment.received_by) return;
 
     const paymentData = {
-      order_id: savedOrder?.id || order?.id || 0, // Changed to order_id
+      order_id: savedOrder?.id || order?.id || 0,
       amount: newPayment.amount,
       date: new Date(newPayment.date).toISOString(),
       received_by: newPayment.received_by,
@@ -469,7 +469,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       if (mode === 'create' && draftPayments.length > 0 && orderId) {
         for (const payment of draftPayments) {
           await api.addPayment({
-            order_id: orderId, // Changed to order_id
+            order_id: orderId,
             amount: payment.amount,
             date: payment.date,
             received_by: payment.received_by,
@@ -1124,7 +1124,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 onChange={(e) => setNewPayment({ ...newPayment, received_by: Number(e.target.value) })}
                               >
                                 <option value={0}>Select Receiver</option>
-                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
                               </select>
                             </div>
                           </td>
@@ -1196,7 +1196,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 onChange={(e) => setEditingPayment({ ...editingPayment, received_by: Number(e.target.value) })}
                               >
                                 <option value={0}>Select Receiver</option>
-                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
                               </select>
                             </div>
                           </td>

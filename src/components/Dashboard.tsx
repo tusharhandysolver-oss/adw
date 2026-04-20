@@ -18,14 +18,15 @@ export const Dashboard: React.FC = () => {
   const [overduePages, setOverduePages] = useState(1);
   const [overdueTotal, setOverdueTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [selectedShop, setSelectedShop] = useState<number>(0); // 0: All, 1: Shop 1, 2: Emerald
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const [statsData, summaryData, topClientsData, revenueChartData]: any[] = await Promise.all([
           api.getDashboardStats(),
-          api.getDashboardSummary(),
-          api.getTopClients(),
+          api.getDashboardSummary(selectedShop || undefined),
+          api.getTopClients(selectedShop || undefined),
           api.getRevenueChartData()
         ]);
         setStats(Array.isArray(statsData) ? statsData : statsData?.data || []);
@@ -39,12 +40,12 @@ export const Dashboard: React.FC = () => {
       }
     };
     fetchData();
-  }, []);
+  }, [selectedShop]);
 
   useEffect(() => {
     const loadOverdue = async () => {
       try {
-        const response: any = await api.getOverdueOrders(overduePage);
+        const response: any = await api.getOverdueOrders(overduePage, selectedShop || undefined);
         const isArray = Array.isArray(response);
         const items = Array.isArray(response?.data) ? response.data : (isArray ? response : []);
         const total = response?.total ?? (isArray ? response.length : 0);
@@ -60,7 +61,7 @@ export const Dashboard: React.FC = () => {
     };
 
     loadOverdue();
-  }, [overduePage]);
+  }, [overduePage, selectedShop]);
 
   if (loading) {
     return (
@@ -79,6 +80,31 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="space-y-10 p-4 lg:p-6 max-w-7xl mx-auto">
+      {/* Shop Filter */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-black text-gray-900 tracking-tight">Executive Overview</h2>
+        <div className="flex bg-gray-100 p-1 rounded-2xl border border-gray-200 shadow-sm">
+          {[
+            { id: 0, label: 'All Shops' },
+            { id: 1, label: 'Shop 1' },
+            { id: 2, label: 'Emerald Plaza' }
+          ].map((shop) => (
+            <button
+              key={shop.id}
+              onClick={() => setSelectedShop(shop.id)}
+              className={cn(
+                "px-4 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all",
+                selectedShop === shop.id 
+                  ? "bg-white text-brand-orange shadow-sm" 
+                  : "text-gray-400 hover:text-gray-600"
+              )}
+            >
+              {shop.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {summaryCards.map((card, index) => (
@@ -230,13 +256,12 @@ export const Dashboard: React.FC = () => {
                   <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider">Amount</th>
                   <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider">Balance</th>
                   <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider">Due Date</th>
-                  <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {!Array.isArray(overdue) || overdue.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-gray-400 italic">
+                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400 italic">
                       No overdue orders found. Great job!
                     </td>
                   </tr>
@@ -259,18 +284,6 @@ export const Dashboard: React.FC = () => {
                           <Clock size={14} />
                           {order.due_date ? format(new Date(order.due_date), 'MMM d, yyyy') : 'N/A'}
                         </div>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span 
-                          className="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest"
-                          style={{ 
-                            backgroundColor: `${order.status?.color}15`, 
-                            color: order.status?.color,
-                            border: `1px solid ${order.status?.color}30`
-                          }}
-                        >
-                          {order.status?.name}
-                        </span>
                       </td>
                     </tr>
                   ))

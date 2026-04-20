@@ -4,19 +4,23 @@ import cors from 'cors';
 import { createClient } from '@supabase/supabase-js';
 import path from 'path';
 
-// Only load from .env file if we are in a local development environment
-if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
-  dotenv.config({ path: path.join(process.cwd(), '.env'), override: true });
-}
+// Load environment variables from .env file
+dotenv.config({ path: path.join(process.cwd(), '.env'), override: true });
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
+
+console.log('🔧 Initializing Supabase with:', {
+  url: SUPABASE_URL ? '✅ Configured' : '❌ Missing',
+  key: SUPABASE_SERVICE_ROLE_KEY ? '✅ Configured' : '❌ Missing',
+  cwd: process.cwd()
+});
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.error('❌ CRITICAL: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.');
 }
 
-const supabase = createClient(SUPABASE_URL || '', SUPABASE_SERVICE_ROLE_KEY || '');
+const supabase = createClient(SUPABASE_URL || 'https://placeholder.supabase.co', SUPABASE_SERVICE_ROLE_KEY || 'placeholder');
 const PAGE_LIMIT = 15;
 
 async function createExpressApp() {
