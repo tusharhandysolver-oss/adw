@@ -38,14 +38,14 @@ const normalizeOrderServiceEntry = async (sId: number, qUnit: number | null, pTy
   const { data: master } = await supabase.from('mii_services').select('rate, unit').eq('id', sId).single();
   let fRate = Number(rate || 0);
   let fAmt = Number(amt || 0);
-  if (qUnit && !master?.unit) await supabase.from('mii_services').update({ unit: qUnit }).eq('id', sId);
+  if (qUnit && qUnit > 0 && !master?.unit) await supabase.from('mii_services').update({ unit: qUnit }).eq('id', sId);
   if (pType === 1) {
-    if (!fRate && master?.rate) fRate = Number(master.rate);
+    if (!fRate && master?.rate) fRate = Number(master.rate || 0);
     fAmt = Math.round(fRate * qty * 100) / 100;
   } else if (pType === 2 && !fRate && fAmt && qty > 0) {
     fRate = Math.round((fAmt / qty) * 100) / 100;
   }
-  if (fRate && !master?.rate) await supabase.from('mii_services').update({ rate: fRate }).eq('id', sId);
+  if (fRate > 0 && !master?.rate) await supabase.from('mii_services').update({ rate: fRate }).eq('id', sId);
   return { finalRate: Math.max(0, fRate), finalAmount: Math.max(0, fAmt) };
 };
 
