@@ -63,14 +63,6 @@ export const Dashboard: React.FC = () => {
     loadOverdue();
   }, [overduePage, selectedShop]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-500"></div>
-      </div>
-    );
-  }
-
   // Calculate Revenue Trend (Current vs Previous Month)
   const revenueTrend = useMemo(() => {
     if (!Array.isArray(revenueData) || revenueData.length < 2) return { percent: 0, isPositive: true };
@@ -86,6 +78,14 @@ export const Dashboard: React.FC = () => {
     const percent = (diff / prevMonthRev) * 100;
     return { percent, isPositive: percent >= 0 };
   }, [revenueData]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-500"></div>
+      </div>
+    );
+  }
 
   const summaryCards = [
     { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: revenueTrend.isPositive ? TrendingUp : TrendingDown, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent', trend: revenueTrend.percent, isPositive: revenueTrend.isPositive },
