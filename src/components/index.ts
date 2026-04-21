@@ -138,12 +138,38 @@ async function createExpressApp() {
         return query;
       };
 
-      const { data: statsData } = await buildBaseQuery().select('amount, advance, balance');
+      // Optimized Aggregation: Get totals and Status-wise counts in parallel
+      const [statsRes, statusCountsRes] = await Promise.all([
+        buildBaseQuery().select('amount, advance, balance'),
+        supabase.from('mii_order_status').select(`
+          id, 
+          name, 
+          color, 
+          position,
+          mii_orders!overall_order_status(id)
+        `).order('position')
+      ]);
+
+      const statsData = statsRes.data || [];
       const totals = (statsData || []).reduce((acc, curr) => ({ totalBilled: acc.totalBilled + Number(curr.amount || 0), totalAdvance: acc.totalAdvance + Number(curr.advance || 0), totalBalance: acc.totalBalance + Number(curr.balance || 0) }), { totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
+      
+      // Filter counts by shop if shop_no is provided
+      const statusCounts = (statusCountsRes.data || []).map((s: any) => ({
+        ...s,
+        count: s.mii_orders?.filter((o: any) => !shop_no || o.shop_no === Number(shop_no)).length || 0
+      }));
+
       const { data, error } = await buildBaseQuery().select('*, client_data:mii_clients!client(id,full_name), status_data:mii_order_status!overall_order_status(id,name,color)').order('order_date', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
       if (error) throw error;
 
-      res.json({ data: (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Pending' })), total: statsData?.length || 0, stats: totals, page, limit: PAGE_LIMIT });
+      res.json({ 
+        data: (data || []).map((o: any) => ({ ...o, client_name: o.client_data?.full_name || 'N/A', status_name: o.status_data?.name || 'Pending' })), 
+        total: statsData?.length || 0, 
+        stats: totals, 
+        statusCounts,
+        page, 
+        limit: PAGE_LIMIT 
+      });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
@@ -171,6 +197,54 @@ async function createExpressApp() {
   apiRouter.delete('/orders/:id', async (req, res) => {
     try {
       await Promise.all([supabase.from('mii_orders_services').delete().eq('orders_id', Number(req.params.id)), supabase.from('mii_payments_received').delete().eq('order_id', Number(req.params.id)), supabase.from('mii_orders').delete().eq('id', Number(req.params.id))]);
+      res.json({ success: true });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  // --- Order Services Routes ---
+  apiRouter.get('/orders/:id/services', async (req, res) => {
+    try {
+      const { data, error } = await supabase.from('mii_orders_services')
+        .select('*, service_details:mii_services!services_id(name, unit_master:mii_quantity_unit!unit(name)), unit_details:mii_quantity_unit!quantity_unit(name)')
+        .eq('orders_id', Number(req.params.id));
+      if (error) throw error;
+      
+      // Map data to include service_name and unit_name for API consumers
+      const mapped = (data || []).map((os: any) => ({
+        ...os,
+        service_name: os.service_details?.name || os.service_name || 'Item',
+        unit_name: os.unit_details?.name || os.service_details?.unit_master?.name || os.unit_name || '-'
+      }));
+      
+      res.json(mapped);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  apiRouter.post('/orders/:id/services', async (req, res) => {
+    try {
+      const { data, error } = await supabase.from('mii_orders_services').insert([{ ...req.body, orders_id: Number(req.params.id) }]).select();
+      if (error) throw error;
+      await recalculateOrderTotals(Number(req.params.id));
+      res.json({ id: (data as any[])?.[0]?.id ?? null });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  apiRouter.patch('/orders/services/:id', async (req, res) => {
+    try {
+      const { data: os } = await supabase.from('mii_orders_services').select('orders_id').eq('id', Number(req.params.id)).single();
+      const { error } = await supabase.from('mii_orders_services').update(req.body).eq('id', Number(req.params.id));
+      if (error) throw error;
+      if (os?.orders_id) await recalculateOrderTotals(os.orders_id);
+      res.json({ success: true });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  apiRouter.delete('/orders/services/:id', async (req, res) => {
+    try {
+      const { data: os } = await supabase.from('mii_orders_services').select('orders_id').eq('id', Number(req.params.id)).single();
+      const { error } = await supabase.from('mii_orders_services').delete().eq('id', Number(req.params.id));
+      if (error) throw error;
+      if (os?.orders_id) await recalculateOrderTotals(os.orders_id);
       res.json({ success: true });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });

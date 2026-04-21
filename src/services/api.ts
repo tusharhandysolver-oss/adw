@@ -308,13 +308,50 @@ export const api = {
     });
     return Object.entries(monthMap).map(([month, revenue]) => ({ month, revenue }));
   },
+  async getShopComparisonData(): Promise<any[]> {
+    const { data, error } = await supabase.from('mii_orders').select('amount, design_value, shop_no');
+    if (error) throw error;
+    
+    const comparisonMap: Record<string, any> = {
+      'Shop 1': { name: 'Shop 1', amount: 0, designValue: 0 },
+      'Emerald Plaza': { name: 'Emerald Plaza', amount: 0, designValue: 0 }
+    };
+
+    (data || []).forEach((order: any) => {
+      const name = order.shop_no === 2 ? 'Emerald Plaza' : 'Shop 1';
+      comparisonMap[name].amount += Number(order.amount || 0);
+      comparisonMap[name].designValue += Number(order.design_value || 0);
+    });
+    
+    return Object.values(comparisonMap);
+  },
 
   // Order Services
   async getOrderServices(orderId: number): Promise<OrderService[]> {
     const { data, error } = await supabase.from('mii_orders_services')
-      .select('*, service_details:mii_services(id,name,rate,unit)')
+      .select('*, service_details:mii_services!services_id(name, unit_master:mii_quantity_unit!unit(name)), unit_details:mii_quantity_unit!quantity_unit(name)')
       .eq('orders_id', orderId);
     if (error) throw error;
-    return data || [];
+
+    // Map data to include service_name and unit_name for PDF generation and UI consistency
+    return (data || []).map((os: any) => ({
+      ...os,
+      service_name: os.service_details?.name || os.service_name || 'Item',
+      unit_name: os.unit_details?.name || os.service_details?.unit_master?.name || os.unit_name || '-'
+    }));
+  },
+  async addOrderService(orderId: number, service: any): Promise<{ id: number }> {
+    const { data, error } = await supabase.from('mii_orders_services').insert([{ ...service, orders_id: orderId }]).select();
+    if (error) throw error;
+    await recalculateOrderTotals(orderId);
+    return { id: (data as any[])?.[0]?.id };
+  },
+  async updateOrderService(id: number, updates: any): Promise<void> {
+    const { error } = await supabase.from('mii_orders_services').update(updates).eq('id', id);
+    if (error) throw error;
+  },
+  async deleteOrderService(id: number): Promise<void> {
+    const { error } = await supabase.from('mii_orders_services').delete().eq('id', id);
+    if (error) throw error;
   }
 };

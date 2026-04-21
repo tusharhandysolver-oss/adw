@@ -38,7 +38,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     quantity_unit: 0,
     description: '',
     amount: 0,
-    pricing_type: 1 // 1: Service Based, 2: Flat Amount
+    pricing_type: 1, // 1: Service Based, 2: Flat Amount
+    team_member: '',
+    design_value: 0
   });
 
   const [editingOSId, setEditingOSId] = useState<number | null>(null);
@@ -49,7 +51,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     quantity_unit: 0,
     description: '',
     amount: 0,
-    pricing_type: 1
+    pricing_type: 1,
+    team_member: '',
+    design_value: 0
   });
 
   const [orderForm, setOrderForm] = useState({
@@ -209,6 +213,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
           description: payload.description,
           amount: payload.amount,
           pricing_type: payload.pricing_type,
+          team_member: payload.team_member,
+          design_value: payload.design_value,
           service_name: selectedService?.name,
           unit_name: unitName
         }
@@ -268,7 +274,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       quantity_unit: os.quantity_unit,
       description: os.description || '',
       amount: os.amount,
-      pricing_type: os.pricing_type
+      pricing_type: os.pricing_type,
+      team_member: os.team_member || '',
+      design_value: os.design_value || 0
     });
     // Sync the filter text for the searchable input
     setServiceFilter(os.service_details?.name || os.service_name || '');
@@ -352,7 +360,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   };
 
   const handleQuickAddClient = async () => {
-    if (!newClient.full_name) return;
+    if (!newClient.organisation) return;
     try {
       const res = await api.addClient(newClient);
       setOrderForm(prev => ({ ...prev, client_id: res.id }));
@@ -377,7 +385,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
       if (filtered.length === 0 || (filtered.length > 0 && clientFilter.trim() !== "")) {
         // If no direct match or user wants to add new
-        setNewClient(prev => ({ ...prev, full_name: clientFilter }));
+        setNewClient(prev => ({ ...prev, organisation: clientFilter }));
         setIsQuickAddClient(true);
         setShowClientDropdown(false);
       }
@@ -718,11 +726,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="text"
-                      aria-label="Quick client full name"
-                      placeholder="Full Name*"
+                        aria-label="Quick client organisation"
+                        placeholder="Organisation Name*"
                       className="text-sm border border-gray-200 rounded-lg p-3"
-                      value={newClient.full_name}
-                      onChange={(e) => setNewClient({ ...newClient, full_name: e.target.value })}
+                        value={newClient.organisation}
+                        onChange={(e) => setNewClient({ ...newClient, organisation: e.target.value })}
                     />
                     <input
                       type="text"
@@ -736,11 +744,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="text"
-                      aria-label="Quick client organisation"
-                      placeholder="Organisation"
+                        aria-label="Quick client full name"
+                        placeholder="Contact Person"
                       className="text-sm border border-gray-200 rounded-lg p-3"
-                      value={newClient.organisation}
-                      onChange={(e) => setNewClient({ ...newClient, organisation: e.target.value })}
+                        value={newClient.full_name}
+                        onChange={(e) => setNewClient({ ...newClient, full_name: e.target.value })}
                     />
                     <input
                       type="email"
@@ -754,9 +762,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   <button
                     onClick={handleQuickAddClient}
                     aria-label="Save quick client"
-                    className="w-full py-3 bg-brand-orange text-white rounded-xl text-sm font-semibold hover:bg-brand-orange-hover"
+                      className="w-full py-3 bg-brand-orange text-white rounded-xl text-sm font-bold hover:bg-brand-orange-hover shadow-lg"
                   >
-                    Save Client
+                      Create & Select Client
                   </button>
                 </div>
               )}
@@ -766,9 +774,55 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
           <div className="grid grid-cols-1 gap-8">
             {/* Service Breakdown */}
             <section>
-              <div className="mb-4">
-                <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Service Breakdown</h3>
-                <p className="text-xs text-gray-500">Add services and quantities for this order.</p>
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between mb-4 gap-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Service Breakdown</h3>
+                  <p className="text-xs text-gray-500">Add services and quantities for this order.</p>
+                </div>
+                <div className="flex items-end gap-3 flex-wrap">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Team Member</label>
+                    <select
+                      className="text-xs border border-gray-200 rounded-xl p-2.5 bg-white focus:ring-2 focus:ring-brand-orange/20 outline-none min-w-[140px]"
+                      value={editingOSId ? editingOS.team_member : newOS.team_member}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (editingOSId) setEditingOS({ ...editingOS, team_member: val });
+                        else setNewOS({ ...newOS, team_member: val });
+                      }}
+                    >
+                      <option value="">Select Member</option>
+                      {users.map(u => <option key={u.id} value={u.username}>{u.full_name}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Design Value</label>
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">₹</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        placeholder="0.00"
+                        className="w-28 text-xs border border-gray-200 rounded-xl p-2.5 pl-6 bg-white focus:ring-2 focus:ring-brand-orange/20 outline-none"
+                        value={editingOSId ? (editingOS.design_value || '') : (newOS.design_value || '')}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (editingOSId) setEditingOS({ ...editingOS, design_value: val });
+                          else setNewOS({ ...newOS, design_value: val });
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    onClick={editingOSId ? handleUpdateOrderService : handleAddOrderService}
+                    disabled={!editingOSId && !newOS.services_id}
+                    aria-label={editingOSId ? 'Update service line' : 'Create service line'}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-orange text-white rounded-xl text-xs font-bold hover:bg-brand-orange-hover shadow-sm disabled:opacity-50 disabled:cursor-not-allowed self-end"
+                  >
+                    <Plus size={14} />
+                    {editingOSId ? 'Update' : 'Create'}
+                  </button>
+                </div>
               </div>
               
               <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
@@ -1075,6 +1129,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   </table>
                 </div>
               </div>
+
             </section>
 
             {/* Payments Received */}

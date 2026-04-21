@@ -15,6 +15,7 @@ interface FilterBarProps {
   setDateRange: (range: { from: string; to: string }) => void;
   statuses: OrderStatus[];
   orders?: Order[];
+  statusCounts?: any[];
 }
 
 export function FilterBar({ 
@@ -27,7 +28,8 @@ export function FilterBar({
   dateRange,
   setDateRange,
   statuses,
-  orders = []
+  orders = [],
+  statusCounts = []
 }: FilterBarProps) {
   const timeOptions: TimeFilter[] = ['All', 'Today', 'Yesterday', 'This Week', 'Last Week', 'This Month', 'Last Month'];
 
@@ -39,15 +41,45 @@ export function FilterBar({
     }
   };
 
-  const getStatusCount = (statusId: number) => {
-    return Array.isArray(orders) ? orders.filter(o => o.status_id === statusId).length : 0;
-  };
-
   return (
-    <section className="space-y-6 rounded-[32px] border border-slate-200/80 bg-white/95 p-5 shadow-[0_30px_60px_-40px_rgba(15,23,42,0.18)] backdrop-blur-xl">
-      <div className="flex flex-col md:flex-row md:items-center justify-end gap-4">
+    <section className="space-y-6 rounded-[2.5rem] border border-slate-200/80 bg-white/95 p-6 shadow-[0_30px_60px_-40px_rgba(15,23,42,0.12)] backdrop-blur-xl">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="flex flex-wrap items-center gap-2">
+          {statusCounts.map((status) => {
+            const isActive = statusFilter.includes(status.id);
+            // Use status color for background when active, otherwise white
+            const statusColor = status.color || '#94a3b8';
+            
+            return (
+              <button
+                key={status.id}
+                onClick={() => toggleStatus(status.id)}
+                style={{ 
+                  backgroundColor: isActive ? statusColor : 'white',
+                  borderColor: isActive ? statusColor : '#e2e8f0',
+                  color: isActive ? '#fff' : '#64748b'
+                }}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-black uppercase tracking-widest transition-all hover:shadow-md active:scale-95 shadow-sm"
+                )}
+              >
+                <span 
+                  className="w-2 h-2 rounded-full shrink-0 shadow-sm" 
+                  style={{ backgroundColor: isActive ? '#fff' : statusColor }} 
+                />
+                {status.name || 'Status'}
+                <span className={cn(
+                  "ml-1 px-2 py-0.5 rounded-lg text-[10px] font-black",
+                  isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                )}>
+                  {status.count || 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-        <div className="flex flex-wrap items-center gap-3 justify-end">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input

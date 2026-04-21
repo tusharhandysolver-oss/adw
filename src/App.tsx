@@ -51,6 +51,8 @@ export default function App() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [shopStats, setShopStats] = useState({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
+  const [kpiFilter, setKpiFilter] = useState<'all' | 'pending' | 'advance'>('all');
+  const [statusCounts, setStatusCounts] = useState<any[]>([]);
 
   // FIX: Define fetchShopStats before it is used to avoid ReferenceError
   const fetchShopStats = useCallback(async (shop_no: number) => {
@@ -68,6 +70,7 @@ export default function App() {
       const res = await api.getOrders(shop_no, page);
       const pageOrders = res.data || res;
       setOrders(pageOrders);
+      if (res.statusCounts) setStatusCounts(res.statusCounts);
       if (shop_no === 2) {
         setEmeraldPage(page);
         setEmeraldPages(res.pages || 1);
@@ -126,6 +129,7 @@ export default function App() {
       setOrderPages(o.pages || 1);
       setOrderTotal(o.total || (o.data ? o.data.length : o.length || 0));
       
+      if (o.statusCounts) setStatusCounts(o.statusCounts);
       if (o.stats) setShopStats(o.stats);
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -160,6 +164,15 @@ export default function App() {
       fetchOrdersPage(2, emeraldPage);
     }
   }, [currentScreen, user, fetchOrdersPage, orderPage, emeraldPage]);
+
+  const computedStatusCounts = useMemo(() => {
+    return statuses.map(status => ({
+      id: status.id,
+      name: status.name,
+      color: status.color,
+      count: orders.filter(o => Number((o as any).overall_order_status || o.status_id) === status.id).length
+    }));
+  }, [statuses, orders]);
 
   const enrichedOrders = useMemo(() => {
     if (!Array.isArray(orders)) return [];
@@ -206,7 +219,8 @@ export default function App() {
         client?.organisation?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         client?.phone?.includes(searchQuery);
       
-      const matchesStatus = statusFilter.length === 0 || (order.status_id && statusFilter.includes(Number(order.status_id)));
+      const currentStatusId = order.overall_order_status || order.status_id;
+      const matchesStatus = statusFilter.length === 0 || (currentStatusId && statusFilter.includes(Number(currentStatusId)));
 
       let matchesShop = true;
       if (currentScreen === 'orders') {
@@ -259,9 +273,13 @@ export default function App() {
         });
       }
 
-      return matchesSearch && matchesStatus && matchesTime && matchesDateRange && matchesShop;
+      let matchesKPI = true;
+      if (kpiFilter === 'pending') matchesKPI = Number(order.balance || 0) > 0;
+      else if (kpiFilter === 'advance') matchesKPI = Number(order.advance || 0) > 0;
+
+      return matchesSearch && matchesStatus && matchesTime && matchesDateRange && matchesShop && matchesKPI;
     });
-  }, [enrichedOrders, searchQuery, statusFilter, timeFilter, dateRange, currentScreen]);
+  }, [enrichedOrders, searchQuery, statusFilter, timeFilter, dateRange, currentScreen, kpiFilter]);
 
   const handleEditOrder = (order: Order) => {
     setDrawerMode('edit');
@@ -342,7 +360,7 @@ export default function App() {
         const shop_no = currentScreen === 'orders' ? 1 : 2;
         return (
           <>
-            <KPIRibbon stats={shopStats} />
+            <KPIRibbon stats={shopStats} activeFilter={kpiFilter} onFilterChange={setKpiFilter} />
             <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex flex-col flex-1 min-h-0 overflow-hidden">
               <FilterBar 
                 searchQuery={searchQuery} 
@@ -354,6 +372,7 @@ export default function App() {
                 dateRange={dateRange}
                 setDateRange={setDateRange}
                 statuses={statuses}
+                statusCounts={computedStatusCounts}
                 orders={enrichedOrders.filter(o => o.shop_no === shop_no)}
               />
               <div className="flex-1 overflow-auto">

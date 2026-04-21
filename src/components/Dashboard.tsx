@@ -2,37 +2,38 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { api } from '../services/api';
 import { Order } from '../types';
 import { format } from 'date-fns';
-import { AlertCircle, Clock, TrendingUp, TrendingDown, Users, ShoppingBag, Wallet, Trophy, Calendar, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { AlertCircle, Clock, TrendingUp, TrendingDown, Users, ShoppingBag, Wallet, Trophy, Calendar, ArrowUpRight, ArrowDownRight, LayoutDashboard } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Pagination } from './Pagination';
 import { cn } from '../lib/utils';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, Legend } from 'recharts';
 
 export const Dashboard: React.FC = () => {
-  const [stats, setStats] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [topClients, setTopClients] = useState<any[]>([]);
   const [revenueData, setRevenueData] = useState<any[]>([]);
+  const [shopComparison, setShopComparison] = useState<any[]>([]);
   const [overdue, setOverdue] = useState<Order[]>([]);
   const [overduePage, setOverduePage] = useState(1);
   const [overduePages, setOverduePages] = useState(1);
   const [overdueTotal, setOverdueTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selectedShop, setSelectedShop] = useState<number>(0); // 0: All, 1: Shop 1, 2: Emerald
+  const [chartType, setChartType] = useState<'bar' | 'line'>('bar');
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [statsData, summaryData, topClientsData, revenueChartData]: any[] = await Promise.all([
-          api.getDashboardStats(),
+        const [summaryData, topClientsData, revenueChartData, comparisonData]: any[] = await Promise.all([
           api.getDashboardSummary(selectedShop || undefined),
           api.getTopClients(selectedShop || undefined),
-          api.getRevenueChartData()
+          api.getRevenueChartData(),
+          api.getShopComparisonData()
         ]);
-        setStats(Array.isArray(statsData) ? statsData : statsData?.data || []);
         setSummary(summaryData);
         setTopClients(Array.isArray(topClientsData) ? topClientsData : topClientsData?.data || []);
         setRevenueData(Array.isArray(revenueChartData) ? revenueChartData : revenueChartData?.data || []);
+        setShopComparison(comparisonData);
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
       } finally {
@@ -79,6 +80,13 @@ export const Dashboard: React.FC = () => {
     return { percent, isPositive: percent >= 0 };
   }, [revenueData]);
 
+  const summaryCards = [
+    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: revenueTrend.isPositive ? TrendingUp : TrendingDown, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent', trend: revenueTrend.percent, isPositive: revenueTrend.isPositive },
+    { label: 'Pending Balance', value: summary?.total_pending || 0, icon: Wallet, color: 'text-red-600', bg: 'bg-red-50', gradient: 'from-red-500/20 to-transparent' },
+    { label: 'Total Orders', value: summary?.total_orders || 0, icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', isCurrency: false, gradient: 'from-blue-500/20 to-transparent' },
+    { label: 'Total Clients', value: summary?.total_clients || 0, icon: Users, color: 'text-purple-600', bg: 'bg-purple-50', isCurrency: false, gradient: 'from-purple-500/20 to-transparent' },
+  ];
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -87,15 +95,8 @@ export const Dashboard: React.FC = () => {
     );
   }
 
-  const summaryCards = [
-    { label: 'Total Revenue', value: summary?.total_revenue || 0, icon: revenueTrend.isPositive ? TrendingUp : TrendingDown, color: 'text-emerald-600', bg: 'bg-emerald-50', gradient: 'from-emerald-500/20 to-transparent', trend: revenueTrend.percent, isPositive: revenueTrend.isPositive },
-    { label: 'Pending Balance', value: summary?.total_pending || 0, icon: Wallet, color: 'text-red-600', bg: 'bg-red-50', gradient: 'from-red-500/20 to-transparent' },
-    { label: 'Total Orders', value: summary?.total_orders || 0, icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', isCurrency: false, gradient: 'from-blue-500/20 to-transparent' },
-    { label: 'Total Clients', value: summary?.total_clients || 0, icon: Users, color: 'text-purple-600', bg: 'bg-purple-50', isCurrency: false, gradient: 'from-purple-500/20 to-transparent' },
-  ];
-
   return (
-    <div className="space-y-10 p-4 lg:p-6 max-w-7xl mx-auto">
+    <div className="space-y-8 p-4 lg:p-6 max-w-7xl mx-auto">
       {/* Shop Filter */}
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-black text-gray-900 tracking-tight">Overview</h2>
@@ -229,36 +230,79 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Category wise INR Amount */}
-      <section>
-        <div className="bg-orange-50 border-b border-orange-100 px-4 py-2 mb-6 rounded-t-xl">
-          <h2 className="text-orange-600 font-bold text-sm uppercase tracking-wider">
-            Category wise INR Amount
-          </h2>
+      {/* Shop Performance Comparison */}
+      <div className="bg-white p-8 rounded-[2rem] shadow-[0_10px_40px_-10px_rgba(0,0,0,0.04)] border border-gray-100">
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-xl font-black text-gray-900 flex items-center gap-3">
+            <LayoutDashboard className="text-orange-500" size={20} />
+            Shop Performance: Design Value vs Total Amount
+          </h3>
+          <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200 shadow-sm">
+            {(['bar', 'line'] as const).map((type) => (
+              <button
+                key={type}
+                onClick={() => setChartType(type)}
+                className={cn(
+                  "px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all",
+                  chartType === type 
+                    ? "bg-white text-brand-orange shadow-sm" 
+                    : "text-gray-400 hover:text-gray-600"
+                )}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {Array.isArray(stats) && stats.map((stat, index) => (
-            <motion.div
-              key={stat.id}
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', damping: 20, delay: index * 0.05 }}
-              className="bg-white rounded-[2rem] shadow-sm border border-gray-100 p-6 flex flex-col items-center text-center hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div 
-                className="w-3 h-3 rounded-full mb-4 shadow-sm" 
-                style={{ backgroundColor: stat.color || '#e2e8f0' }}
-              />
-              <span className="text-gray-400 text-[10px] font-black uppercase tracking-widest mb-2">{stat.name}</span>
-              <span className="text-gray-400 text-xs mb-1">{stat.order_count} Orders</span>
-              <span className="text-gray-900 text-xl font-black">
-                ₹{new Intl.NumberFormat('en-IN').format(Math.round(stat.total_amount || 0))}
-              </span>
-            </motion.div>
-          ))}
+        <div className="w-full h-[320px] min-h-[320px]">
+          {shopComparison.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              {chartType === 'bar' ? (
+                <BarChart data={shopComparison} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 12 }} />
+                  <YAxis 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fill: '#9ca3af', fontSize: 12 }}
+                    tickFormatter={(value) => `₹${value >= 1000 ? (value/1000).toFixed(1) + 'k' : value}`}
+                  />
+                  <Tooltip 
+                    cursor={{ fill: '#f9fafb' }}
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)' }}
+                    formatter={(value: number) => `₹${new Intl.NumberFormat('en-IN').format(value)}`}
+                  />
+                  <Legend verticalAlign="top" height={36}/>
+                  <Bar name="Total Amount" dataKey="amount" fill="#f97316" radius={[4, 4, 0, 0]} />
+                  <Bar name="Design Value" dataKey="designValue" fill="#fdba74" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              ) : (
+                <LineChart data={shopComparison} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 12 }} />
+                  <YAxis 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fill: '#9ca3af', fontSize: 12 }}
+                    tickFormatter={(value) => `₹${value >= 1000 ? (value/1000).toFixed(1) + 'k' : value}`}
+                  />
+                  <Tooltip 
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)' }}
+                    formatter={(value: number) => `₹${new Intl.NumberFormat('en-IN').format(value)}`}
+                  />
+                  <Legend verticalAlign="top" height={36}/>
+                  <Line type="monotone" name="Total Amount" dataKey="amount" stroke="#f97316" strokeWidth={3} dot={{ r: 6 }} activeDot={{ r: 8 }} />
+                  <Line type="monotone" name="Design Value" dataKey="designValue" stroke="#fdba74" strokeWidth={3} dot={{ r: 6 }} activeDot={{ r: 8 }} />
+                </LineChart>
+              )}
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex items-center justify-center h-full text-gray-400">
+              <p>No comparison data available</p>
+            </div>
+          )}
         </div>
-      </section>
+      </div>
 
       {/* Overdue Orders */}
       <section>
