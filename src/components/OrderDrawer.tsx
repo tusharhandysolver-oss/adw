@@ -61,6 +61,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     status_id: order?.status_id || 0,
     due_date: order?.due_date ? order.due_date.split('T')[0] : format(new Date(), 'yyyy-MM-dd'),
     design_value: order?.design_value || 0,
+    assigned_to: (order as any)?.assigned_to || 0,
     amount: order?.amount || 0,
     advance: order?.advance || 0,
     balance: order?.balance || 0,
@@ -69,6 +70,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   });
 
   const [savedOrder, setSavedOrder] = useState<Order | undefined>(order);
+  const isCreatingOrder = useRef(false);
   const [activeStep, setActiveStep] = useState<number>(1);
   const [isOrderDetailsSaved, setIsOrderDetailsSaved] = useState<boolean>(Boolean(order?.id));
   const [isServicesSaved, setIsServicesSaved] = useState<boolean>(Boolean(order?.id));
@@ -159,6 +161,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       status_id: order?.status_id || statuses[0]?.id || prev.status_id,
       due_date: order?.due_date ? order?.due_date.split('T')[0] : format(new Date(), 'yyyy-MM-dd'),
       design_value: order?.design_value || 0,
+      assigned_to: (order as any)?.assigned_to || 0,
       amount: order?.amount || 0,
       advance: order?.advance || 0,
       balance: order?.balance || 0,
@@ -279,8 +282,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       description: os.description || '',
       amount: os.amount,
       pricing_type: os.pricing_type,
-      team_member: os.team_member || '',
-      design_value: os.design_value || 0
+      team_member: (os as any).team_member || '',
+      design_value: (os as any).design_value || 0
     });
     // Sync the filter text for the searchable input
     setServiceFilter(os.service_details?.name || os.service_name || '');
@@ -422,13 +425,15 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const handleCreateOrder = async () => {
     if (!orderForm.client_id) { onUpdate('Please select a client first.'); return; }
-    if (savedOrder?.id) return; // Already created — prevent duplicate
+    if (savedOrder?.id || isCreatingOrder.current) return; // prevent race / double-click
+    isCreatingOrder.current = true;
     try {
       const res = await api.addOrder({
         client_id: orderForm.client_id,
         status_id: orderForm.status_id || statuses[0]?.id || 0,
         due_date: new Date(orderForm.due_date).toISOString(),
         design_value: orderForm.design_value,
+        assigned_to: orderForm.assigned_to || null,
         amount: 0,
         advance: 0,
         balance: 0,
@@ -443,6 +448,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       fetchOrderData();
     } catch (e: any) {
       onUpdate('Failed to create order: ' + (e?.message || 'Unknown error'));
+    } finally {
+      isCreatingOrder.current = false;
     }
   };
 
@@ -461,7 +468,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
         client_id: orderForm.client_id,
         status_id: orderForm.status_id,
         due_date: new Date(orderForm.due_date).toISOString(),
-        design_value: orderForm.design_value
+        design_value: orderForm.design_value,
+        assigned_to: orderForm.assigned_to || null
       });
 
       // Flush any remaining draft services
@@ -714,6 +722,18 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                       />
                     </div>
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Team Member</label>
+                    <select
+                      aria-label="Assign team member"
+                      className="w-full text-sm border border-gray-200 rounded-lg p-3 bg-white"
+                      value={orderForm.assigned_to}
+                      onChange={(e) => setOrderForm({ ...orderForm, assigned_to: Number(e.target.value) })}
+                    >
+                      <option value={0}>Select Member</option>
+                      {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -795,50 +815,15 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                   <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Service Breakdown</h3>
                   <p className="text-xs text-gray-500">Add services and quantities for this order.</p>
                 </div>
-                <div className="flex items-end gap-3 flex-wrap">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Team Member</label>
-                    <select
-                      className="text-xs border border-gray-200 rounded-xl p-2.5 bg-white focus:ring-2 focus:ring-brand-orange/20 outline-none min-w-[140px]"
-                      value={editingOSId ? editingOS.team_member : newOS.team_member}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (editingOSId) setEditingOS({ ...editingOS, team_member: val });
-                        else setNewOS({ ...newOS, team_member: val });
-                      }}
-                    >
-                      <option value="">Select Member</option>
-                      {users.map(u => <option key={u.id} value={u.username}>{u.full_name}</option>)}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Design Value</label>
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">₹</span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        placeholder="0.00"
-                        className="w-28 text-xs border border-gray-200 rounded-xl p-2.5 pl-6 bg-white focus:ring-2 focus:ring-brand-orange/20 outline-none"
-                        value={editingOSId ? (editingOS.design_value || '') : (newOS.design_value || '')}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          if (editingOSId) setEditingOS({ ...editingOS, design_value: val });
-                          else setNewOS({ ...newOS, design_value: val });
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <button
-                    onClick={editingOSId ? handleUpdateOrderService : handleAddOrderService}
-                    disabled={!editingOSId && !newOS.services_id}
-                    aria-label={editingOSId ? 'Update service line' : 'Create service line'}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-orange text-white rounded-xl text-xs font-bold hover:bg-brand-orange-hover shadow-sm disabled:opacity-50 disabled:cursor-not-allowed self-end"
-                  >
-                    <Plus size={14} />
-                    {editingOSId ? 'Update' : 'Create'}
-                  </button>
-                </div>
+                <button
+                  onClick={editingOSId ? handleUpdateOrderService : handleAddOrderService}
+                  disabled={!editingOSId && !newOS.services_id}
+                  aria-label={editingOSId ? 'Update service line' : 'Create service line'}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-orange text-white rounded-xl text-xs font-bold hover:bg-brand-orange-hover shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Plus size={14} />
+                  {editingOSId ? 'Update' : 'Create'}
+                </button>
               </div>
               
               {mode === 'create' && !effectiveOrderId && (
@@ -1212,7 +1197,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 onChange={(e) => setNewPayment({ ...newPayment, received_by: Number(e.target.value) })}
                               >
                                 <option value={0}>Select Receiver</option>
-                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
+                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
                               </select>
                             </div>
                           </td>
@@ -1284,7 +1269,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                 onChange={(e) => setEditingPayment({ ...editingPayment, received_by: Number(e.target.value) })}
                               >
                                 <option value={0}>Select Receiver</option>
-                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
+                                {Array.isArray(users) && users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
                               </select>
                             </div>
                           </td>

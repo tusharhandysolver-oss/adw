@@ -1,6 +1,6 @@
 import React from 'react';
-import { Search, Calendar, Filter } from 'lucide-react';
-import { OrderStatus, Order } from '../types';
+import { Search, Calendar } from 'lucide-react';
+import { OrderStatus, Order, User } from '../types';
 import { TimeFilter } from '../App';
 import { cn } from '../lib/utils';
 
@@ -16,12 +16,15 @@ interface FilterBarProps {
   statuses: OrderStatus[];
   orders?: Order[];
   statusCounts?: any[];
+  users?: User[];
+  teamMemberFilter?: number;
+  setTeamMemberFilter?: (id: number) => void;
 }
 
-export function FilterBar({ 
-  searchQuery, 
-  setSearchQuery, 
-  statusFilter, 
+export function FilterBar({
+  searchQuery,
+  setSearchQuery,
+  statusFilter,
   setStatusFilter,
   timeFilter,
   setTimeFilter,
@@ -29,7 +32,10 @@ export function FilterBar({
   setDateRange,
   statuses,
   orders = [],
-  statusCounts = []
+  statusCounts = [],
+  users = [],
+  teamMemberFilter = 0,
+  setTeamMemberFilter
 }: FilterBarProps) {
   const timeOptions: TimeFilter[] = ['All', 'Today', 'Yesterday', 'This Week', 'Last Week', 'This Month', 'Last Month'];
 
@@ -80,6 +86,17 @@ export function FilterBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {users.length > 0 && setTeamMemberFilter && (
+            <select
+              aria-label="Filter by team member"
+              value={teamMemberFilter}
+              onChange={(e) => setTeamMemberFilter(Number(e.target.value))}
+              className="rounded-full border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/20"
+            >
+              <option value={0}>All Members</option>
+              {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+            </select>
+          )}
           <div className="relative">
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input

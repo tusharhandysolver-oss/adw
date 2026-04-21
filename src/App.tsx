@@ -20,7 +20,7 @@ import { ReportsScreen } from './components/ReportsScreen';
 import { AllOrdersScreen } from './components/AllOrdersScreen';
 import { ItemsScreen } from './components/ItemsScreen';
 import { Dashboard } from './components/Dashboard';
-import { Order, OrderService, OrderStatus, Client, Payment } from './types';
+import { Order, OrderService, OrderStatus, Client, Payment, User } from './types';
 import { AnimatePresence } from 'motion/react';
 import { api } from './services/api';
 import { generateOrderPDF } from './lib/pdfService';
@@ -53,6 +53,8 @@ export default function App() {
   const [shopStats, setShopStats] = useState({ totalBilled: 0, totalAdvance: 0, totalBalance: 0 });
   const [kpiFilter, setKpiFilter] = useState<'all' | 'pending' | 'advance'>('all');
   const [statusCounts, setStatusCounts] = useState<any[]>([]);
+  const [appUsers, setAppUsers] = useState<User[]>([]);
+  const [teamMemberFilter, setTeamMemberFilter] = useState<number>(0);
 
   // FIX: Define fetchShopStats before it is used to avoid ReferenceError
   const fetchShopStats = useCallback(async (shop_no: number) => {
@@ -101,7 +103,8 @@ export default function App() {
         api.getOrders(),
         api.getClients('', 1, true),
         api.getStatuses(),
-        api.getPayments()
+        api.getPayments(),
+        api.getUsers()
       ]);
 
       const getValue = (index: number, name: string) => {
@@ -120,11 +123,13 @@ export default function App() {
       const c = getValue(1, 'Clients');
       const s = getValue(2, 'Statuses');
       const p = getValue(3, 'Payments');
+      const u = getValue(4, 'Users');
 
       setOrders(Array.isArray(o.data) ? o.data : (Array.isArray(o) ? o : []));
       setClients(Array.isArray(c.data) ? c.data : (Array.isArray(c) ? c : []));
       setStatuses(Array.isArray(s) ? s : []);
       setPayments(Array.isArray(p.data) ? p.data : (Array.isArray(p) ? p : []));
+      setAppUsers(Array.isArray(u) ? u : []);
       setOrderPage(o.page || 1);
       setOrderPages(o.pages || 1);
       setOrderTotal(o.total || (o.data ? o.data.length : o.length || 0));
@@ -277,9 +282,11 @@ export default function App() {
       if (kpiFilter === 'pending') matchesKPI = Number(order.balance || 0) > 0;
       else if (kpiFilter === 'advance') matchesKPI = Number(order.advance || 0) > 0;
 
-      return matchesSearch && matchesStatus && matchesTime && matchesDateRange && matchesShop && matchesKPI;
+      const matchesTeamMember = teamMemberFilter === 0 || Number((order as any).assigned_to) === teamMemberFilter;
+
+      return matchesSearch && matchesStatus && matchesTime && matchesDateRange && matchesShop && matchesKPI && matchesTeamMember;
     });
-  }, [enrichedOrders, searchQuery, statusFilter, timeFilter, dateRange, currentScreen, kpiFilter]);
+  }, [enrichedOrders, searchQuery, statusFilter, timeFilter, dateRange, currentScreen, kpiFilter, teamMemberFilter]);
 
   const handleEditOrder = (order: Order) => {
     setDrawerMode('edit');
@@ -362,8 +369,8 @@ export default function App() {
           <>
             <KPIRibbon stats={shopStats} activeFilter={kpiFilter} onFilterChange={setKpiFilter} />
             <div className="bg-white rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex flex-col flex-1 min-h-0 overflow-hidden">
-              <FilterBar 
-                searchQuery={searchQuery} 
+              <FilterBar
+                searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
                 statusFilter={statusFilter}
                 setStatusFilter={setStatusFilter}
@@ -374,6 +381,9 @@ export default function App() {
                 statuses={statuses}
                 statusCounts={computedStatusCounts}
                 orders={enrichedOrders.filter(o => o.shop_no === shop_no)}
+                users={appUsers}
+                teamMemberFilter={teamMemberFilter}
+                setTeamMemberFilter={setTeamMemberFilter}
               />
               <div className="flex-1 overflow-auto">
                 <OrderTable 
