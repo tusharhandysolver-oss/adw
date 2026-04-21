@@ -1,68 +1,38 @@
 -- ============================================================
--- SEQUENCE RESET SCRIPT — run once in Supabase SQL Editor
--- Fixes: duplicate key value violates unique constraint *_pkey
--- Root cause: sequences fell behind actual max IDs
+-- Run this ONCE in Supabase → SQL Editor
+-- After this, the frontend auto-heals sequences forever via RPC.
 -- ============================================================
 
--- mii_orders
-SELECT setval(
-  pg_get_serial_sequence('mii_orders', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_orders), 1)
-);
+-- Step 1: Reset all sequences to MAX(id) right now
+SELECT setval(pg_get_serial_sequence('mii_orders',           'id'), COALESCE((SELECT MAX(id) FROM mii_orders),           1));
+SELECT setval(pg_get_serial_sequence('mii_clients',          'id'), COALESCE((SELECT MAX(id) FROM mii_clients),          1));
+SELECT setval(pg_get_serial_sequence('mii_payments_received','id'), COALESCE((SELECT MAX(id) FROM mii_payments_received),1));
+SELECT setval(pg_get_serial_sequence('mii_orders_services',  'id'), COALESCE((SELECT MAX(id) FROM mii_orders_services),  1));
+SELECT setval(pg_get_serial_sequence('mii_services',         'id'), COALESCE((SELECT MAX(id) FROM mii_services),         1));
 
--- mii_clients
-SELECT setval(
-  pg_get_serial_sequence('mii_clients', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_clients), 1)
-);
+-- Step 2: Create the RPC function the frontend calls automatically
+-- whenever a 23505 error is caught (self-healing, no manual steps ever again).
+CREATE OR REPLACE FUNCTION reset_all_sequences()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  PERFORM setval(pg_get_serial_sequence('mii_orders',           'id'), COALESCE((SELECT MAX(id) FROM mii_orders),           1));
+  PERFORM setval(pg_get_serial_sequence('mii_clients',          'id'), COALESCE((SELECT MAX(id) FROM mii_clients),          1));
+  PERFORM setval(pg_get_serial_sequence('mii_payments_received','id'), COALESCE((SELECT MAX(id) FROM mii_payments_received),1));
+  PERFORM setval(pg_get_serial_sequence('mii_orders_services',  'id'), COALESCE((SELECT MAX(id) FROM mii_orders_services),  1));
+  PERFORM setval(pg_get_serial_sequence('mii_services',         'id'), COALESCE((SELECT MAX(id) FROM mii_services),         1));
+END;
+$$;
 
--- mii_payments_received
-SELECT setval(
-  pg_get_serial_sequence('mii_payments_received', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_payments_received), 1)
-);
+-- Step 3: Allow the anon / authenticated role to call it
+GRANT EXECUTE ON FUNCTION reset_all_sequences() TO anon;
+GRANT EXECUTE ON FUNCTION reset_all_sequences() TO authenticated;
 
--- mii_orders_services
-SELECT setval(
-  pg_get_serial_sequence('mii_orders_services', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_orders_services), 1)
-);
-
--- mii_services (items master)
-SELECT setval(
-  pg_get_serial_sequence('mii_services', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_services), 1)
-);
-
--- mii_order_status
-SELECT setval(
-  pg_get_serial_sequence('mii_order_status', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_order_status), 1)
-);
-
--- mii_quantity_unit
-SELECT setval(
-  pg_get_serial_sequence('mii_quantity_unit', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_quantity_unit), 1)
-);
-
--- mii_users (if it uses a serial id)
-SELECT setval(
-  pg_get_serial_sequence('mii_users', 'id'),
-  COALESCE((SELECT MAX(id) FROM mii_users), 1)
-);
-
--- ============================================================
--- VERIFY: run this after to confirm sequences are correct
--- Each "setval" column should be >= the "max_id" column
--- ============================================================
-SELECT
-  'mii_orders'           AS tbl, MAX(id) AS max_id FROM mii_orders
-UNION ALL SELECT
-  'mii_clients',          MAX(id) FROM mii_clients
-UNION ALL SELECT
-  'mii_payments_received', MAX(id) FROM mii_payments_received
-UNION ALL SELECT
-  'mii_orders_services',  MAX(id) FROM mii_orders_services
-UNION ALL SELECT
-  'mii_services',         MAX(id) FROM mii_services;
+-- Step 4: Verify — each max_id should be <= current sequence value
+SELECT 'mii_orders'            AS tbl, MAX(id) AS max_id FROM mii_orders
+UNION ALL SELECT 'mii_clients',          MAX(id) FROM mii_clients
+UNION ALL SELECT 'mii_payments_received',MAX(id) FROM mii_payments_received
+UNION ALL SELECT 'mii_orders_services',  MAX(id) FROM mii_orders_services
+UNION ALL SELECT 'mii_services',         MAX(id) FROM mii_services;

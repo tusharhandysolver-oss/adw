@@ -3,6 +3,30 @@ import { Client, Order, OrderStatus, OrderService, Payment, QuantityUnit, Servic
 
 const PAGE_LIMIT = 15;
 
+/**
+ * Auto-heal wrapper for any DB insert.
+ * If Postgres returns 23505 (duplicate key / sequence desync), it calls the
+ * reset_all_sequences() RPC to re-sync every SERIAL sequence to MAX(id),
+ * then retries the insert exactly once.  This means the app self-heals
+ * without any manual SQL intervention.
+ */
+const withSequenceRetry = async <T>(fn: () => Promise<T>): Promise<T> => {
+  try {
+    return await fn();
+  } catch (err: any) {
+    if (err?.code === '23505') {
+      // Sequence is behind the actual max id — reset all and retry once
+      const { error: rpcErr } = await supabase.rpc('reset_all_sequences');
+      if (rpcErr) {
+        // RPC not yet created — surface a helpful message instead of swallowing
+        console.error('reset_all_sequences RPC failed (run supabase_sequence_fix.sql once):', rpcErr);
+      }
+      return await fn(); // retry
+    }
+    throw err;
+  }
+};
+
 const recalculateOrderTotals = async (orderId: number) => {
   const { data: sRows } = await supabase.from('mii_orders_services').select('amount').eq('orders_id', orderId);
   const totalAmount = (sRows || []).reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0);
@@ -44,16 +68,17 @@ export const api = {
     return { data: data || [], total: count, page, pages: all ? 1 : Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async addClient(client: Partial<Client>): Promise<{ id: number }> {
-    // Never include id — let the DB sequence assign it
     const payload = {
       full_name: client.full_name,
       phone: (client.phone as any)?.trim() || null,
       organisation: (client.organisation as any)?.trim() || null,
       email: (client.email as any)?.trim() || null
     };
-    const { data, error } = await supabase.from('mii_clients').insert([payload]).select();
-    if (error) throw error;
-    return { id: (data as any[])?.[0]?.id };
+    return withSequenceRetry(async () => {
+      const { data, error } = await supabase.from('mii_clients').insert([payload]).select();
+      if (error) throw error;
+      return { id: (data as any[])?.[0]?.id };
+    });
   },
 
   // Statuses
@@ -143,9 +168,15 @@ export const api = {
     return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT), statusCounts: [] };
   },
   async addOrder(order: Partial<Order>): Promise<{ id: number }> {
-    // Destructure out id + UI-only / alias fields so they never reach the insert
-    const { id: _id, client_id, status_id, items, client, status, assigned_user,
-            client_full_name, client_phone, client_data, status_data, ...rest } = order as any;
+    // Strip every field that must not reach the INSERT:
+    // id (let the sequence assign it), relation aliases, UI-only fields
+    const {
+      id: _id, client_id, status_id, items,
+      client, status, assigned_user,
+      client_full_name, client_phone,
+      client_data, status_data,
+      ...rest
+    } = order as any;
     const balance = Number(rest.amount || 0) - Number(rest.advance || 0);
     const payload = {
       ...rest,
@@ -153,9 +184,13 @@ export const api = {
       client: client_id,
       overall_order_status: status_id
     };
-    const { data, error } = await supabase.from('mii_orders').insert([payload]).select();
-    if (error) throw error;
-    return { id: (data as any[])?.[0]?.id };
+    return withSequenceRetry(async () => {
+      const { data, error } = await supabase.from('mii_orders').insert([payload]).select();
+      if (error) throw error;
+      const newId = (data as any[])?.[0]?.id;
+      if (!newId) throw new Error('Insert succeeded but returned no id');
+      return { id: newId };
+    });
   },
   async updateOrder(id: number, updates: Partial<Order>): Promise<void> {
     const payload: any = { ...updates };
@@ -192,12 +227,14 @@ export const api = {
     return (data || []).map((p: any) => ({ ...p, received_by_name: p.receiver?.full_name || 'System' }));
   },
   async addPayment(payment: Partial<Payment>): Promise<{ id: number }> {
-    // Strip id so the DB sequence always assigns a fresh one
     const { id: _id, received_by_name, ...clean } = payment as any;
-    const { data, error } = await supabase.from('mii_payments_received').insert([clean]).select();
-    if (error) throw error;
+    const result = await withSequenceRetry(async () => {
+      const { data, error } = await supabase.from('mii_payments_received').insert([clean]).select();
+      if (error) throw error;
+      return { id: (data as any[])?.[0]?.id };
+    });
     await recalculateOrderTotals(Number(clean.order_id));
-    return { id: (data as any[])?.[0]?.id };
+    return result;
   },
   async updatePayment(id: number, updates: Partial<Payment>): Promise<void> {
     const { error } = await supabase.from('mii_payments_received').update(updates).eq('id', id);
@@ -350,13 +387,15 @@ export const api = {
     }));
   },
   async addOrderService(orderId: number, service: any): Promise<{ id: number }> {
-    // Strip id + UI-only / non-existent DB columns before insert
     const { id: _id, team_member, design_value, service_name, unit_name,
             service_details, unit_details, item, unit, ...clean } = service;
-    const { data, error } = await supabase.from('mii_orders_services').insert([{ ...clean, orders_id: orderId }]).select();
-    if (error) throw error;
+    const result = await withSequenceRetry(async () => {
+      const { data, error } = await supabase.from('mii_orders_services').insert([{ ...clean, orders_id: orderId }]).select();
+      if (error) throw error;
+      return { id: (data as any[])?.[0]?.id };
+    });
     await recalculateOrderTotals(orderId);
-    return { id: (data as any[])?.[0]?.id };
+    return result;
   },
   async updateOrderService(id: number, updates: any): Promise<void> {
     const { team_member, design_value, service_name, unit_name, ...clean } = updates;
