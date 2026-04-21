@@ -71,6 +71,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const [savedOrder, setSavedOrder] = useState<Order | undefined>(order);
   const isCreatingOrder = useRef(false);
+  const [isCreatingOrderState, setIsCreatingOrderState] = useState(false); // mirrors ref for button UI
   const [activeStep, setActiveStep] = useState<number>(1);
   const [isOrderDetailsSaved, setIsOrderDetailsSaved] = useState<boolean>(Boolean(order?.id));
   const [isServicesSaved, setIsServicesSaved] = useState<boolean>(Boolean(order?.id));
@@ -425,10 +426,13 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const handleCreateOrder = async () => {
     if (!orderForm.client_id) { onUpdate('Please select a client first.'); return; }
-    if (savedOrder?.id || isCreatingOrder.current) return; // prevent race / double-click
+    // Double-guard: ref (sync) + state (UI) both block re-entry
+    if (savedOrder?.id || isCreatingOrder.current) return;
     isCreatingOrder.current = true;
+    setIsCreatingOrderState(true);
     try {
-      const res = await api.addOrder({
+      // Explicit payload — never include id, never include relation aliases
+      const payload = {
         client_id: orderForm.client_id,
         status_id: orderForm.status_id || statuses[0]?.id || 0,
         due_date: new Date(orderForm.due_date).toISOString(),
@@ -439,8 +443,10 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
         balance: 0,
         shop_no: orderForm.shop_no,
         order_date: new Date().toISOString()
-      });
-      const newOrder = { ...orderForm, id: res.id } as any;
+      };
+      const res = await api.addOrder(payload);
+      if (!res?.id) throw new Error('Server did not return an order ID.');
+      const newOrder = { ...payload, id: res.id } as any;
       setSavedOrder(newOrder);
       setIsOrderDetailsSaved(true);
       onUpdate(`Order #${res.id} created! Add services and payments below.`);
@@ -450,6 +456,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       onUpdate('Failed to create order: ' + (e?.message || 'Unknown error'));
     } finally {
       isCreatingOrder.current = false;
+      setIsCreatingOrderState(false);
     }
   };
 
@@ -796,11 +803,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                 ) : (
                   <button
                     onClick={handleCreateOrder}
-                    disabled={!orderForm.client_id}
+                    disabled={!orderForm.client_id || isCreatingOrderState}
                     className="inline-flex items-center gap-2 px-6 py-3 bg-brand-orange text-white rounded-2xl font-bold text-sm hover:bg-brand-orange-hover shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-[0.98]"
                   >
                     <Plus size={16} />
-                    Create Order
+                    {isCreatingOrderState ? 'Creating…' : 'Create Order'}
                   </button>
                 )}
               </div>
@@ -1376,11 +1383,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
             {mode === 'create' && !effectiveOrderId ? (
               <button
                 onClick={handleCreateOrder}
-                disabled={!orderForm.client_id}
+                disabled={!orderForm.client_id || isCreatingOrderState}
                 aria-label="Create order"
                 className="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Create Order
+                {isCreatingOrderState ? 'Creating…' : 'Create Order'}
               </button>
             ) : (
               <button
