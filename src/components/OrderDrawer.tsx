@@ -200,7 +200,12 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     const selectedService = services.find(s => s.id === payload.services_id);
     const unitName = units.find(u => u.id === payload.quantity_unit)?.name || '';
 
-    if (mode === 'create') {
+    const effectiveId = savedOrder?.id || order?.id;
+    if (effectiveId) {
+      await api.addOrderService(effectiveId, payload);
+      onUpdate(`Service added to order`);
+      fetchOrderData();
+    } else {
       setDraftOrderServices(prev => [
         ...prev,
         {
@@ -214,17 +219,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
           description: payload.description,
           amount: payload.amount,
           pricing_type: payload.pricing_type,
-          team_member: payload.team_member,
-          design_value: payload.design_value,
           service_name: selectedService?.name,
           unit_name: unitName
         }
       ]);
-      onUpdate(`Service added to draft order`);
-    } else if (order) {
-      await api.addOrderService(order.id, payload);
-      onUpdate(`Service added to order`);
-      fetchOrderData();
+      onUpdate(`Service added (create the order first to persist)`);
     }
 
     setNewOS({
@@ -244,9 +243,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   };
 
   const handleDeleteOrderService = async (id: number) => {
-    if (mode === 'create') {
+    if (id < 0) {
       setDraftOrderServices(prev => prev.filter(item => item.id !== id));
-      onUpdate(`Draft service removed`);
+      onUpdate(`Service removed`);
       return;
     }
     await api.deleteOrderService(id);
@@ -257,11 +256,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const handleUpdateOrderService = async () => {
     if (!editingOSId) return;
     
-    if (mode === 'create') {
-      setDraftOrderServices(prev => prev.map(item => 
+    if (editingOSId < 0) {
+      setDraftOrderServices(prev => prev.map(item =>
         item.id === editingOSId ? { ...item, ...editingOS, service_name: services.find(s => s.id === editingOS.services_id)?.name } : item
       ));
-      onUpdate(`Draft service updated`);
+      onUpdate(`Service updated`);
     } else {
       await api.updateOrderService(editingOSId, editingOS);
       onUpdate(`Service updated`);
@@ -289,9 +288,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
 
   const handleDeletePayment = async (id: number) => {
-    if (mode === 'create') {
+    if (id < 0) {
       setDraftPayments(prev => prev.filter(item => item.id !== id));
-      onUpdate(`Draft payment removed`);
+      onUpdate(`Payment removed`);
       return;
     }
     await api.deletePayment(id);
@@ -310,7 +309,12 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       description: newPayment.description
     };
 
-    if (mode === 'create') {
+    const effectivePmtId = savedOrder?.id || order?.id;
+    if (effectivePmtId) {
+      await api.addPayment({ ...paymentData, order_id: effectivePmtId });
+      onUpdate(`Payment added`);
+      fetchOrderData();
+    } else {
       setDraftPayments(prev => [
         ...prev,
         {
@@ -324,11 +328,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
           received_by_name: users.find(u => u.id === paymentData.received_by)?.full_name
         }
       ]);
-      onUpdate(`Payment added to draft`);
-    } else {
-      await api.addPayment(paymentData);
-      onUpdate(`Payment added`);
-      fetchOrderData();
+      onUpdate(`Payment added (create the order first to persist)`);
     }
 
     setNewPayment({
@@ -350,11 +350,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       description: editingPayment.description
     };
 
-    if (mode === 'create') {
-      setDraftPayments(prev => prev.map(p => 
+    if (editingPayment.id < 0) {
+      setDraftPayments(prev => prev.map(p =>
         p.id === editingPayment.id ? { ...p, ...paymentData, received_by_name: users.find(u => u.id === paymentData.received_by)?.full_name } : p
       ));
-      onUpdate(`Draft payment updated`);
+      onUpdate(`Payment updated`);
     } else {
       await api.updatePayment(editingPayment.id, paymentData);
       onUpdate(`Payment updated`);
@@ -420,103 +420,93 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     setOrderForm(prev => ({ ...prev, status_id: statusId }));
   };
 
-  const handleSaveCompleteOrder = async () => {
-    if (!orderForm.client_id) {
-      onUpdate('Please select a client.');
-      return;
-    }
-
+  const handleCreateOrder = async () => {
+    if (!orderForm.client_id) { onUpdate('Please select a client first.'); return; }
+    if (savedOrder?.id) return; // Already created — prevent duplicate
     try {
-      let orderId = savedOrder?.id || order?.id;
+      const res = await api.addOrder({
+        client_id: orderForm.client_id,
+        status_id: orderForm.status_id || statuses[0]?.id || 0,
+        due_date: new Date(orderForm.due_date).toISOString(),
+        design_value: orderForm.design_value,
+        amount: 0,
+        advance: 0,
+        balance: 0,
+        shop_no: orderForm.shop_no,
+        order_date: new Date().toISOString()
+      });
+      const newOrder = { ...orderForm, id: res.id } as any;
+      setSavedOrder(newOrder);
+      setIsOrderDetailsSaved(true);
+      onUpdate(`Order #${res.id} created! Add services and payments below.`);
+      onUpdateOrder(newOrder);
+      fetchOrderData();
+    } catch (e: any) {
+      onUpdate('Failed to create order: ' + (e?.message || 'Unknown error'));
+    }
+  };
 
-      // Save or update order details
-      if (mode === 'create') {
-        const createPayload = {
-          order_date: new Date().toISOString(),
-          client_id: orderForm.client_id,
-          status_id: orderForm.status_id,
-          due_date: new Date(orderForm.due_date).toISOString(),
-          design_value: orderForm.design_value,
-          amount: orderForm.amount,
-          advance: orderForm.advance,
-          balance: orderForm.balance,
-          shop_no: orderForm.shop_no,
-          items: []
-        };
+  const handleSaveCompleteOrder = async () => {
+    if (!orderForm.client_id) { onUpdate('Please select a client.'); return; }
+    try {
+      const effectiveId = savedOrder?.id || order?.id;
 
-        const res = await api.addOrder(createPayload);
-        setSavedOrder({
-          ...createPayload,
-          id: res.id,
-          items: []
-        } as Order);
-        orderId = res.id;
-        onUpdate('Order created successfully.');
-      } else if (order) {
-        await api.updateOrder(order.id, {
-          client_id: orderForm.client_id,
-          status_id: orderForm.status_id,
-          due_date: new Date(orderForm.due_date).toISOString(),
-          design_value: orderForm.design_value
+      if (!effectiveId) {
+        onUpdate('Please create the order first using the "Create Order" button.');
+        return;
+      }
+
+      // Update order-level fields
+      await api.updateOrder(effectiveId, {
+        client_id: orderForm.client_id,
+        status_id: orderForm.status_id,
+        due_date: new Date(orderForm.due_date).toISOString(),
+        design_value: orderForm.design_value
+      });
+
+      // Flush any remaining draft services
+      for (const service of draftOrderServices) {
+        await api.addOrderService(effectiveId, {
+          services_id: service.services_id,
+          quantity: service.quantity,
+          rate: service.rate,
+          quantity_unit: service.quantity_unit,
+          description: service.description,
+          amount: service.amount,
+          pricing_type: service.pricing_type
         });
-        setSavedOrder({ ...order, ...orderForm });
-        onUpdate('Order updated successfully.');
       }
+      if (draftOrderServices.length > 0) setDraftOrderServices([]);
 
-      // Save draft services if in create mode
-      if (mode === 'create' && draftOrderServices.length > 0 && orderId) {
-        for (const service of draftOrderServices) {
-          await api.addOrderService(orderId, {
-            services_id: service.services_id,
-            quantity: service.quantity,
-            rate: service.rate,
-            quantity_unit: service.quantity_unit,
-            description: service.description,
-            amount: service.amount,
-            pricing_type: service.pricing_type
-          });
-        }
-        setDraftOrderServices([]);
-      }
-
-      // Save draft payments if in create mode
-      if (mode === 'create' && draftPayments.length > 0 && orderId) {
-        for (const payment of draftPayments) {
-          await api.addPayment({
-            order_id: orderId,
-            amount: payment.amount,
-            date: payment.date,
-            received_by: payment.received_by,
-            description: payment.description
-          });
-        }
-        setDraftPayments([]);
-      }
-
-      // Calculate and update totals
-      if (orderId) {
-        const [services, payments] = await Promise.all([
-          api.getOrderServices(orderId),
-          api.getOrderPayments(orderId)
-        ]);
-
-        const totalServices = computeOrderTotals(services);
-        const totalPayments = computeOrderTotals(payments);
-        const balance = computeOrderBalance(totalServices, totalPayments);
-
-        await api.updateOrder(orderId, {
-          amount: totalServices,
-          advance: totalPayments,
-          balance: balance
+      // Flush any remaining draft payments
+      for (const payment of draftPayments) {
+        await api.addPayment({
+          order_id: effectiveId,
+          amount: payment.amount,
+          date: payment.date,
+          received_by: payment.received_by,
+          description: payment.description
         });
-
-        fetchOrderData();
       }
+      if (draftPayments.length > 0) setDraftPayments([]);
 
-      onUpdate('Complete order saved successfully.');
+      // Recalculate totals
+      const [svcs, pmts] = await Promise.all([
+        api.getOrderServices(effectiveId),
+        api.getOrderPayments(effectiveId)
+      ]);
+      const totalSvcs = computeOrderTotals(svcs);
+      const totalPmts = computeOrderTotals(pmts);
+      await api.updateOrder(effectiveId, {
+        amount: totalSvcs,
+        advance: totalPmts,
+        balance: computeOrderBalance(totalSvcs, totalPmts)
+      });
+
+      onUpdate('Order saved successfully.');
       onClose();
     } catch (error) {
-      console.error('Error saving complete order:', error);
+      console.error('Error saving order:', error);
       onUpdate('Error saving order. Please try again.');
     }
   };
@@ -525,8 +515,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     return handleSaveCompleteOrder();
   };
 
-  const displayedOrderServices = mode === 'create' ? draftOrderServices : orderServices;
-  const displayedOrderPayments = mode === 'create' ? draftPayments : orderPayments;
+  const effectiveOrderId = savedOrder?.id || order?.id;
+  const displayedOrderServices = effectiveOrderId ? orderServices : draftOrderServices;
+  const displayedOrderPayments = effectiveOrderId ? orderPayments : draftPayments;
 
   const totalServicesAmount = computeOrderTotals(Array.isArray(displayedOrderServices) ? displayedOrderServices : []);
   const totalPaymentsAmount = computeOrderTotals(Array.isArray(displayedOrderPayments) ? displayedOrderPayments : []);
@@ -774,6 +765,26 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                 </div>
               )}
             </div>
+
+            {mode === 'create' && (
+              <div className="mt-5 flex items-center justify-between pt-4 border-t border-gray-100">
+                {savedOrder?.id ? (
+                  <div className="flex items-center gap-2 text-emerald-600 text-sm font-semibold">
+                    <Check className="w-4 h-4" />
+                    Order #{savedOrder.id} created — add services &amp; payments below
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleCreateOrder}
+                    disabled={!orderForm.client_id}
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-brand-orange text-white rounded-2xl font-bold text-sm hover:bg-brand-orange-hover shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-[0.98]"
+                  >
+                    <Plus size={16} />
+                    Create Order
+                  </button>
+                )}
+              </div>
+            )}
           </section>
 
           <div className="grid grid-cols-1 gap-8">
@@ -830,6 +841,12 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                 </div>
               </div>
               
+              {mode === 'create' && !effectiveOrderId && (
+                <div className="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700 font-medium">
+                  Create the order above first — services will be saved directly once the order exists.
+                </div>
+              )}
+
               <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm min-w-[600px]">
@@ -1371,15 +1388,26 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button 
-              onClick={handleSaveCompleteOrder} 
-              aria-label="Save complete order"
-              className="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98]"
-            >
-              Save / Update Complete Order
-            </button>
-            <button 
-              onClick={onClose} 
+            {mode === 'create' && !effectiveOrderId ? (
+              <button
+                onClick={handleCreateOrder}
+                disabled={!orderForm.client_id}
+                aria-label="Create order"
+                className="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Create Order
+              </button>
+            ) : (
+              <button
+                onClick={handleSaveCompleteOrder}
+                aria-label="Save order"
+                className="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98]"
+              >
+                Save &amp; Close
+              </button>
+            )}
+            <button
+              onClick={onClose}
               className="w-full py-3.5 bg-gray-100 text-gray-700 rounded-2xl font-bold transition-all hover:bg-gray-200 active:scale-[0.98]"
             >
               Close
