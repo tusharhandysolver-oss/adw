@@ -85,6 +85,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   });
   const [clientFilter, setClientFilter] = useState('');
   const [serviceFilter, setServiceFilter] = useState('');
+  const [rateSuggestion, setRateSuggestion] = useState<number | null>(null);
 
   // Payment CRUD state
   const [isAddingPayment, setIsAddingPayment] = useState(false);
@@ -233,8 +234,12 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       quantity_unit: 0,
       description: '',
       amount: 0,
-      pricing_type: 1
+      pricing_type: 1,
+      team_member: '',
+      design_value: 0
     });
+    setRateSuggestion(null);
+    setServiceFilter('');
     serviceSelectRef.current?.focus();
   };
 
@@ -868,14 +873,21 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                           <button
                                             key={s.id}
                                             onClick={() => {
-                                              setNewOS({ 
-                                                ...newOS, 
-                                                services_id: s.id, 
-                                                quantity_unit: s.unit || 0, 
-                                                rate: s.rate || 0 
+                                              setNewOS({
+                                                ...newOS,
+                                                services_id: s.id,
+                                                quantity_unit: s.unit || 0,
+                                                rate: s.rate || 0
                                               });
                                               setServiceFilter(s.name);
                                               setShowServiceDropdown(false);
+                                              setRateSuggestion(null);
+                                              api.getServiceLastRate(s.id).then(lastRate => {
+                                                if (lastRate !== null && lastRate > 0) {
+                                                  setRateSuggestion(lastRate);
+                                                  setNewOS(prev => ({ ...prev, rate: lastRate }));
+                                                }
+                                              });
                                             }}
                                             className={`w-full text-left px-3 py-2.5 hover:bg-orange-50 transition-colors flex items-center justify-between group ${newOS.services_id === s.id ? 'bg-orange-50/50' : ''}`}
                                           >
@@ -1005,14 +1017,17 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                           />
                         </td>
                         <td className="px-2 sm:px-4 py-4 text-center w-1/6">
-                          <input 
-                            type="number" 
-                            step="any" 
+                          <input
+                            type="number"
+                            step="any"
                             aria-label="Service rate"
-                            className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center" 
-                            value={newOS.rate || ''} 
-                            onChange={(e) => setNewOS({...newOS, rate: Number(e.target.value)})} 
+                            className="w-full text-xs border border-gray-200 rounded-lg p-2 text-center"
+                            value={newOS.rate || ''}
+                            onChange={(e) => setNewOS({...newOS, rate: Number(e.target.value)})}
                           />
+                          {rateSuggestion !== null && newOS.services_id > 0 && (
+                            <p className="text-[9px] text-brand-orange mt-0.5">Last: ₹{rateSuggestion}</p>
+                          )}
                         </td>
                         <td className="px-2 sm:px-4 py-4 text-center w-1/6">
                           <input 

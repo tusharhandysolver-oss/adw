@@ -142,12 +142,13 @@ export const api = {
     return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT), statusCounts: [] };
   },
   async addOrder(order: Partial<Order>): Promise<{ id: number }> {
-    const balance = Number((order as any).amount || 0) - Number((order as any).advance || 0);
+    const { client_id, status_id, items, ...rest } = order as any;
+    const balance = Number(rest.amount || 0) - Number(rest.advance || 0);
     const { data, error } = await supabase.from('mii_orders').insert([{
-      ...order,
+      ...rest,
       balance,
-      client: (order as any).client_id,
-      overall_order_status: (order as any).status_id
+      client: client_id,
+      overall_order_status: status_id
     }]).select();
     if (error) throw error;
     return { id: (data as any[])?.[0]?.id };
@@ -171,20 +172,20 @@ export const api = {
   async getPayments(page = 1): Promise<any> {
     const offset = (page - 1) * PAGE_LIMIT;
     const { data, count, error } = await supabase.from('mii_payments_received')
-      .select('*, order_details:mii_orders(id, client_data:mii_clients!client(full_name, organisation, phone)), receiver:mii_users!received_by(username)', { count: 'exact' })
+      .select('*, order_details:mii_orders(id, client_data:mii_clients!client(full_name, organisation, phone)), receiver:mii_users!received_by(full_name)', { count: 'exact' })
       .order('date', { ascending: false })
       .range(offset, offset + PAGE_LIMIT - 1);
     if (error) throw error;
-    const mapped = (data || []).map((p: any) => ({ ...p, received_by_name: p.receiver?.username || 'System', client: p.order_details?.client_data }));
+    const mapped = (data || []).map((p: any) => ({ ...p, received_by_name: p.receiver?.full_name || 'System', client: p.order_details?.client_data }));
     return { data: mapped, total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT) };
   },
   async getOrderPayments(orderId: number): Promise<Payment[]> {
     const { data, error } = await supabase.from('mii_payments_received')
-      .select('*')
+      .select('*, receiver:mii_users!received_by(full_name)')
       .eq('order_id', orderId)
       .order('date', { ascending: false });
     if (error) throw error;
-    return data || [];
+    return (data || []).map((p: any) => ({ ...p, received_by_name: p.receiver?.full_name || 'System' }));
   },
   async addPayment(payment: Partial<Payment>): Promise<{ id: number }> {
     const { data, error } = await supabase.from('mii_payments_received').insert([payment]).select();
@@ -337,18 +338,31 @@ export const api = {
     return (data || []).map((os: any) => ({
       ...os,
       service_name: os.service_details?.name || os.service_name || 'Item',
-      unit_name: os.unit_details?.name || os.service_details?.unit_master?.name || os.unit_name || '-'
+      unit_name: os.unit_details?.name || os.service_details?.unit_master?.name || os.unit_name || '-',
+      item: os.service_details?.name || os.service_name || 'Item',
+      unit: os.unit_details?.name || os.service_details?.unit_master?.name || os.unit_name || '-'
     }));
   },
   async addOrderService(orderId: number, service: any): Promise<{ id: number }> {
-    const { data, error } = await supabase.from('mii_orders_services').insert([{ ...service, orders_id: orderId }]).select();
+    // Strip UI-only / non-existent DB columns before insert
+    const { team_member, design_value, service_name, unit_name, ...clean } = service;
+    const { data, error } = await supabase.from('mii_orders_services').insert([{ ...clean, orders_id: orderId }]).select();
     if (error) throw error;
     await recalculateOrderTotals(orderId);
     return { id: (data as any[])?.[0]?.id };
   },
   async updateOrderService(id: number, updates: any): Promise<void> {
-    const { error } = await supabase.from('mii_orders_services').update(updates).eq('id', id);
+    const { team_member, design_value, service_name, unit_name, ...clean } = updates;
+    const { error } = await supabase.from('mii_orders_services').update(clean).eq('id', id);
     if (error) throw error;
+  },
+  async getServiceLastRate(servicesId: number): Promise<number | null> {
+    const { data } = await supabase.from('mii_orders_services')
+      .select('rate')
+      .eq('services_id', servicesId)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    return data?.[0]?.rate ?? null;
   },
   async deleteOrderService(id: number): Promise<void> {
     const { error } = await supabase.from('mii_orders_services').delete().eq('id', id);

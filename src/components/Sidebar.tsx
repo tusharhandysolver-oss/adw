@@ -97,7 +97,15 @@ export function Sidebar({ currentScreen, setCurrentScreen, onLogout }: SidebarPr
         </div>
 
         <div className="p-4 border-t border-gray-100">
-          <button 
+          {isExpanded && (
+            <div className="mb-3 text-center px-2">
+              <p className="text-[10px] text-gray-400 leading-relaxed">
+                Made with <span className="text-brand-orange">♥</span> by{' '}
+                <span className="font-semibold text-gray-500">Handysolver</span> © 2026
+              </p>
+            </div>
+          )}
+          <button
             onClick={onLogout}
             className="flex items-center gap-3 px-3 py-3 w-full rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-600 transition-colors group relative"
           >
