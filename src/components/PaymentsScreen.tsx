@@ -247,7 +247,7 @@ export function PaymentsScreen({ orders, payments, clients, onSuccess }: Payment
                     value={quickPayment.received_by}
                     onChange={(e) => setQuickPayment({...quickPayment, received_by: Number(e.target.value)})}
                   >
-                    {users.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
+                    {users.map(u => <option key={u.id} value={u.id}>{u.full_name}</option>)}
                   </select>
                 </td>
                 <td className="px-6 py-4 text-right">
