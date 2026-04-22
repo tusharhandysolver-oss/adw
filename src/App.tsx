@@ -66,21 +66,11 @@ export default function App() {
 
   const checkSubscription = useCallback(async () => {
     try {
-      const response = await fetch('/api/subscription/status', {
-        headers: { 'Accept': 'application/json' }
-      });
-      
-      const contentType = response.headers.get("content-type");
-      if (!response.ok || !contentType || !contentType.includes("application/json")) {
-        throw new Error(`Expected JSON but received ${contentType || 'text/html'}. Check if backend is running.`);
-      }
-
-      const res = await response.json();
+      const res = await api.getSubscriptionStatus();
       setSubData(res);
       setIsSubActive(res.is_actually_active);
     } catch (e) {
       console.error("Subscription check failed:", e);
-      // Default to true for admin if API fails to prevent lockout during dev
       if (isAdmin) setIsSubActive(true);
     } finally {
       setCheckingSub(false);

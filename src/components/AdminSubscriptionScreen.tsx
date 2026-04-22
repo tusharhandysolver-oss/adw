@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { format } from 'date-fns';
 import { ShieldCheck, Calendar, AlertTriangle, RefreshCw, History, ArrowRight } from 'lucide-react';
+import { api } from '../services/api';
 
 function SubscriptionLogsList({ refreshTrigger }: { refreshTrigger: number }) {
   const [logs, setLogs] = useState<any[]>([]);
@@ -11,14 +12,9 @@ function SubscriptionLogsList({ refreshTrigger }: { refreshTrigger: number }) {
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/subscription/logs?page=${page}`);
-      if (response.ok) {
-        const res = await response.json();
-        // Handle both object-with-data and direct array responses
-        const logsData = Array.isArray(res) ? res : (res.data || []);
-        setLogs(logsData);
-        setTotalPages(res.pages || (Array.isArray(res) ? 1 : 1));
-      }
+      const res = await api.getSubscriptionLogs(page);
+      setLogs(res.data || []);
+      setTotalPages(res.pages || 1);
     } catch (e) {
       console.error("Failed to fetch logs", e);
     } finally {
@@ -121,20 +117,11 @@ export function AdminSubscriptionScreen({ user }: { user?: any }) {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/subscription/status', {
-        headers: { 'Accept': 'application/json' }
-      });
-      
-      const contentType = response.headers.get("content-type");
-      if (response.ok && contentType && contentType.includes("application/json")) {
-        const res = await response.json();
-        setSubData(res);
-      } else {
-        throw new Error("Backend server is not responding with valid JSON. Ensure your server is running on port 3001.");
-      }
+      const res = await api.getSubscriptionStatus();
+      setSubData(res);
     } catch (e: any) {
       console.error("Fetch sub status error:", e);
-      setError(e.message || "Failed to connect to the verification server.");
+      setError(e.message || "Failed to load subscription status.");
     }
     setLoading(false);
   };
@@ -144,21 +131,10 @@ export function AdminSubscriptionScreen({ user }: { user?: any }) {
   const handleToggle = async () => {
     const newStatus = !subData?.is_active;
     if (newStatus && !confirm("Changing access status will update the due date. Proceed?")) return;
-    
+
     setLoading(true);
     try {
-      const response = await fetch('/api/subscription/toggle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          is_active: newStatus,
-          performed_by: user?.email || 'Admin'
-        })
-      });
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || "Failed to update subscription");
-      }
+      await api.toggleSubscription(newStatus, user?.email || 'Admin');
       await fetchStatus();
       setRefreshLogs(prev => prev + 1);
     } catch (e: any) {

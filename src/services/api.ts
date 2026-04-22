@@ -370,6 +370,56 @@ export const api = {
     return Object.values(comparisonMap);
   },
 
+  // Subscription
+  async getSubscriptionStatus(): Promise<any> {
+    const { data: sub, error } = await supabase.from('mii_subscription').select('*').eq('id', 1).single();
+    if (error && error.code !== 'PGRST116') throw error;
+    if (!sub) return { is_active: false, is_actually_active: false, due_date: null };
+    const now = new Date();
+    const dueDate = sub.due_date ? new Date(sub.due_date) : null;
+    // Auto-expire if due date passed
+    if (sub.is_active && dueDate && now > dueDate) {
+      await supabase.from('mii_subscription').update({ is_active: false, updated_at: now.toISOString() }).eq('id', 1);
+      await supabase.from('mii_subscription_logs').insert([{
+        status_before: true, status_after: false, change_type: 'Automatic', performed_by: 'System', notes: 'Expired'
+      }]);
+      return { ...sub, is_active: false, is_actually_active: false };
+    }
+    return { ...sub, is_actually_active: sub.is_active };
+  },
+  async toggleSubscription(isActive: boolean, performedBy: string): Promise<any> {
+    const { data: prev } = await supabase.from('mii_subscription').select('is_active').eq('id', 1).single();
+    const statusBefore = prev ? !!prev.is_active : false;
+    const now = new Date();
+    const dueDate = new Date();
+    dueDate.setFullYear(now.getFullYear() + 1);
+    const payload = {
+      is_active: isActive,
+      payment_date: isActive ? now.toISOString() : null,
+      due_date: isActive ? dueDate.toISOString() : null,
+      updated_at: now.toISOString()
+    };
+    const { error } = await supabase.from('mii_subscription').upsert({ id: 1, ...payload });
+    if (error) throw error;
+    await supabase.from('mii_subscription_logs').insert([{
+      status_before: statusBefore, status_after: isActive,
+      change_type: 'Manual', performed_by: performedBy,
+      notes: isActive ? 'Manual Activation' : 'Manual Deactivation'
+    }]);
+    return payload;
+  },
+  async getSubscriptionLogs(page = 1): Promise<any> {
+    const limit = 10;
+    const offset = (page - 1) * limit;
+    const { data, error, count } = await supabase
+      .from('mii_subscription_logs')
+      .select('*', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+    if (error) throw error;
+    return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / limit) };
+  },
+
   // Order Services
   async getOrderServices(orderId: number): Promise<OrderService[]> {
     const { data, error } = await supabase.from('mii_orders_services')
