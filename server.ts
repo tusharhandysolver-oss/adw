@@ -106,6 +106,15 @@ export default async (req: any, res: any) => {
       if (error) throw error;
       result = { success: true };
     }
+    else if (path.startsWith('/orders/') && req.method === 'DELETE') {
+      const orderId = Number(path.split('/')[2]);
+      // Sequential deletion for data integrity
+      await supabase.from('mii_orders_services').delete().eq('orders_id', orderId);
+      await supabase.from('mii_payments_received').delete().eq('order_id', orderId);
+      const { error } = await supabase.from('mii_orders').delete().eq('id', orderId);
+      if (error) throw error;
+      result = { success: true };
+    }
 
     // --- ORDER SERVICES ---
     else if (path.match(/\/orders\/\d+\/services/) && req.method === 'POST') {
@@ -127,6 +136,84 @@ export default async (req: any, res: any) => {
       if (error) throw error;
       await recalculateOrderTotals(Number(body.order_id));
       result = { id: (data as any[])?.[0]?.id };
+    }
+
+    // --- SUBSCRIPTION (New Logic) ---
+    // --- SUBSCRIPTION STATUS ---
+    if (path === '/subscription/status' && req.method === 'GET') {
+      const { data: sub, error: subError } = await supabase.from('mii_subscription').select('*').eq('id', 1).single();
+      
+      if (sub) {
+        const now = new Date();
+        const dueDate = sub.due_date ? new Date(sub.due_date) : null;
+        
+        if (sub.is_active && dueDate && now > dueDate) {
+          const { error: updErr } = await supabase.from('mii_subscription').update({ is_active: false, updated_at: now.toISOString() }).eq('id', 1);
+          if (updErr) console.error("❌ Auto-Update Error:", updErr);
+          
+          const { error: logError } = await supabase.from('mii_subscription_logs').insert([{
+            status_before: true, 
+            status_after: false, 
+            change_type: 'Automatic', 
+            performed_by: 'System', 
+            notes: 'Subscription automatically expired based on due date.'
+          }]);
+          if (logError) console.error("❌ Auto-Log Error:", logError);
+          sub.is_active = false;
+        }
+        result = { ...sub, is_actually_active: sub.is_active };
+      } else {
+        result = { is_active: false, due_date: null };
+      }
+    }
+    // --- SUBSCRIPTION LOGS ---
+    else if (path === '/subscription/logs' && req.method === 'GET') {
+      const page = parseInt(query.page as string) || 1;
+      const limit = 10; // 10 records
+      const offset = (page - 1) * limit;
+      const { data, error, count } = await supabase
+        .from('mii_subscription_logs')
+        .select('*', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1);
+      if (error) throw error;
+      result = { data: data || [], total: count, page, pages: Math.ceil((count || 0) / limit) };
+    }
+    // --- SUBSCRIPTION TOGGLE ---
+    else if (path === '/subscription/toggle' && req.method === 'POST') {
+      const statusAfter = body.is_active === true;
+      const performedBy = String(body.performed_by || 'Admin');
+      
+      // Previous state fetch karte waqt error handling
+      const { data: prev } = await supabase.from('mii_subscription').select('is_active').eq('id', 1).single();
+      const statusBefore = prev ? !!prev.is_active : false;
+      
+      const now = new Date();
+      const dueDate = new Date();
+      dueDate.setFullYear(now.getFullYear() + 1);
+      
+      const payload = {
+        is_active: statusAfter,
+        payment_date: statusAfter ? now.toISOString() : null,
+        due_date: statusAfter ? dueDate.toISOString() : null,
+        updated_at: now.toISOString()
+      };
+      
+      const { error: upsertError } = await supabase.from('mii_subscription').upsert({ id: 1, ...payload });
+      if (upsertError) throw upsertError;
+
+      // Manual Log creation with notes
+      const { error: logError } = await supabase.from('mii_subscription_logs').insert([{
+        status_before: statusBefore, 
+        status_after: statusAfter,
+        change_type: 'Manual', 
+        performed_by: performedBy,
+        notes: statusAfter ? 'Admin manually activated access.' : 'Admin manually deactivated access.'
+      }]);
+      
+      if (logError) console.error("❌ Manual-log error:", logError);
+      
+      result = payload;
     }
 
     // --- DASHBOARD ---

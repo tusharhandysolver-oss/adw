@@ -200,10 +200,10 @@ export const api = {
     if (error) throw error;
   },
   async deleteOrder(id: number): Promise<void> {
-    await Promise.all([
-      supabase.from('mii_orders_services').delete().eq('orders_id', id),
-      supabase.from('mii_payments_received').delete().eq('order_id', id),
-    ]);
+    // Delete relations first to satisfy foreign key constraints
+    await supabase.from('mii_orders_services').delete().eq('orders_id', id);
+    await supabase.from('mii_payments_received').delete().eq('order_id', id);
+    // Finally delete the order
     await supabase.from('mii_orders').delete().eq('id', id);
   },
 

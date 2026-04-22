@@ -56,9 +56,20 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     design_value: 0
   });
 
+  // The DB column is `client` (not `client_id`). After enrichment in App.tsx the
+  // `client` field becomes the full object, so we derive the ID from all shapes.
+  const resolveClientId = (o: any): number => {
+    if (!o) return 0;
+    if (o.client_id && Number(o.client_id) > 0) return Number(o.client_id);
+    if (o.client_data?.id) return Number(o.client_data.id);
+    if (typeof o.client === 'number' && o.client > 0) return o.client;
+    if (o.client?.id) return Number(o.client.id);
+    return 0;
+  };
+
   const [orderForm, setOrderForm] = useState({
-    client_id: order?.client_id || 0,
-    status_id: order?.status_id || 0,
+    client_id: resolveClientId(order),
+    status_id: order?.status_id || (order as any)?.overall_order_status || 0,
     due_date: order?.due_date ? order.due_date.split('T')[0] : format(new Date(), 'yyyy-MM-dd'),
     design_value: order?.design_value || 0,
     assigned_to: (order as any)?.assigned_to || 0,
@@ -156,10 +167,11 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   }, [fetchOrderData]);
 
   useEffect(() => {
+    const resolvedClientId = resolveClientId(order);
     setOrderForm(prev => ({
       ...prev,
-      client_id: order?.client_id || 0,
-      status_id: order?.status_id || statuses[0]?.id || prev.status_id,
+      client_id: resolvedClientId,
+      status_id: order?.status_id || (order as any)?.overall_order_status || statuses[0]?.id || prev.status_id,
       due_date: order?.due_date ? order?.due_date.split('T')[0] : format(new Date(), 'yyyy-MM-dd'),
       design_value: order?.design_value || 0,
       assigned_to: (order as any)?.assigned_to || 0,
@@ -171,8 +183,8 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     }));
 
     if (order && clients.length > 0) {
-      const c = clients.find(cl => cl.id === order.client_id);
-      if (c && !clientFilter) {
+      const c = clients.find(cl => cl.id === resolvedClientId);
+      if (c) {
         setClientFilter(c.organisation || c.full_name);
       }
     }
@@ -186,7 +198,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       setDraftOrderServices([]);
       setDraftPayments([]);
     }
-  }, [order, statuses, mode]);
+  }, [order, statuses, mode, clients]);
 
   const handleAddOrderService = async () => {
     if (!newOS.services_id) return;
@@ -373,6 +385,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
     try {
       const res = await api.addClient(newClient);
       setOrderForm(prev => ({ ...prev, client_id: res.id }));
+      setClientFilter(newClient.organisation || newClient.full_name);
       onUpdate(`Client created and selected`);
       setIsQuickAddClient(false);
       setNewClient({ full_name: '', phone: '', organisation: '', email: '' });
@@ -426,6 +439,10 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const handleCreateOrder = async () => {
     if (!orderForm.client_id) { onUpdate('Please select a client first.'); return; }
+    if (!orderForm.assigned_to || orderForm.assigned_to === 0) {
+      onUpdate('Please assign a team member to this order.');
+      return;
+    }
     // Double-guard: ref (sync) + state (UI) both block re-entry
     if (savedOrder?.id || isCreatingOrder.current) return;
     isCreatingOrder.current = true;
@@ -453,7 +470,10 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       onUpdateOrder(newOrder);
       fetchOrderData();
     } catch (e: any) {
-      onUpdate('Failed to create order: ' + (e?.message || 'Unknown error'));
+      const isDupeKey = e?.code === '23505' || e?.message?.includes('duplicate key');
+      onUpdate(isDupeKey
+        ? 'Create Order failed due to a sequence conflict. Please try again — it auto-fixes on retry.'
+        : 'Failed to create order: ' + (e?.message || 'Unknown error'));
     } finally {
       isCreatingOrder.current = false;
       setIsCreatingOrderState(false);
@@ -462,6 +482,10 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const handleSaveCompleteOrder = async () => {
     if (!orderForm.client_id) { onUpdate('Please select a client.'); return; }
+    if (!orderForm.assigned_to || orderForm.assigned_to === 0) {
+      onUpdate('Please assign a team member.');
+      return;
+    }
     try {
       const effectiveId = savedOrder?.id || order?.id;
 
@@ -801,14 +825,21 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                     Order #{savedOrder.id} created — add services &amp; payments below
                   </div>
                 ) : (
-                  <button
-                    onClick={handleCreateOrder}
-                    disabled={!orderForm.client_id || isCreatingOrderState}
-                    className="inline-flex items-center gap-2 px-6 py-3 bg-brand-orange text-white rounded-2xl font-bold text-sm hover:bg-brand-orange-hover shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-[0.98]"
-                  >
-                    <Plus size={16} />
-                    {isCreatingOrderState ? 'Creating…' : 'Create Order'}
-                  </button>
+                  <div className="flex flex-col gap-1">
+                    <button
+                      onClick={handleCreateOrder}
+                      disabled={!orderForm.client_id || !orderForm.assigned_to || isCreatingOrderState}
+                      className="inline-flex items-center gap-2 px-6 py-3 bg-brand-orange text-white rounded-2xl font-bold text-sm hover:bg-brand-orange-hover shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-[0.98]"
+                    >
+                      <Plus size={16} />
+                      {isCreatingOrderState ? 'Creating…' : 'Create Order'}
+                    </button>
+                    {(!orderForm.client_id || !orderForm.assigned_to) && (
+                      <p className="text-[11px] text-amber-600 font-medium">
+                        {!orderForm.client_id ? 'Select a client' : 'Select a team member'} to continue
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -1383,7 +1414,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
             {mode === 'create' && !effectiveOrderId ? (
               <button
                 onClick={handleCreateOrder}
-                disabled={!orderForm.client_id || isCreatingOrderState}
+                disabled={!orderForm.client_id || !orderForm.assigned_to || isCreatingOrderState}
                 aria-label="Create order"
                 className="w-full py-3.5 rounded-2xl font-bold transition-all shadow-lg bg-brand-orange text-white hover:bg-brand-orange-hover active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
               >

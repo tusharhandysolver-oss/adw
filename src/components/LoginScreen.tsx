@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { auth } from '../lib/firebase';
 import { Mail, Lock, AlertCircle, Heart, CheckCircle, ArrowLeft } from 'lucide-react';
+import { api } from '../services/api';
 
 interface LoginProps {
   onLoginSuccess: () => void;

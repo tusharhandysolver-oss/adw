@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { auth, onAuthStateChanged, signOut } from './lib/firebase';
 import { LoginScreen } from './components/LoginScreen';
-import { Sidebar, Screen } from './components/Sidebar';
+import { Sidebar, Screen } from './components/Sidebar'; // Sidebar.tsx expected to handle admin_billing visibility
 import { Header } from './components/Header';
 import { KPIRibbon } from './components/KPIRibbon';
 import { FilterBar } from './components/FilterBar';
@@ -20,13 +20,16 @@ import { ReportsScreen } from './components/ReportsScreen';
 import { AllOrdersScreen } from './components/AllOrdersScreen';
 import { ItemsScreen } from './components/ItemsScreen';
 import { Dashboard } from './components/Dashboard';
-import { Order, OrderService, OrderStatus, Client, Payment, User } from './types';
+import { AdminSubscriptionScreen } from './components/AdminSubscriptionScreen';
+import { Order, OrderStatus, Client, Payment, User } from './types';
 import { AnimatePresence } from 'motion/react';
 import { api } from './services/api';
 import { generateOrderPDF } from './lib/pdfService';
 import { startOfDay, endOfDay, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth, isWithinInterval, parseISO } from 'date-fns';
+import { CreditCard, LogOut, MessageSquare } from 'lucide-react';
 
 export type TimeFilter = 'All' | 'Today' | 'Yesterday' | 'This Week' | 'Last Week' | 'This Month' | 'Last Month';
+const ADMIN_EMAIL = 'tushar.handysolver@gmail.com';
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
@@ -55,6 +58,34 @@ export default function App() {
   const [statusCounts, setStatusCounts] = useState<any[]>([]);
   const [appUsers, setAppUsers] = useState<User[]>([]);
   const [teamMemberFilter, setTeamMemberFilter] = useState<number>(0);
+  const [isSubActive, setIsSubActive] = useState(true);
+  const [checkingSub, setCheckingSub] = useState(true);
+  const [subData, setSubData] = useState<any>(null);
+
+  const isAdmin = useMemo(() => user?.email === ADMIN_EMAIL, [user]);
+
+  const checkSubscription = useCallback(async () => {
+    try {
+      const response = await fetch('/api/subscription/status', {
+        headers: { 'Accept': 'application/json' }
+      });
+      
+      const contentType = response.headers.get("content-type");
+      if (!response.ok || !contentType || !contentType.includes("application/json")) {
+        throw new Error(`Expected JSON but received ${contentType || 'text/html'}. Check if backend is running.`);
+      }
+
+      const res = await response.json();
+      setSubData(res);
+      setIsSubActive(res.is_actually_active);
+    } catch (e) {
+      console.error("Subscription check failed:", e);
+      // Default to true for admin if API fails to prevent lockout during dev
+      if (isAdmin) setIsSubActive(true);
+    } finally {
+      setCheckingSub(false);
+    }
+  }, [isAdmin]);
 
   // FIX: Define fetchShopStats before it is used to avoid ReferenceError
   const fetchShopStats = useCallback(async (shop_no: number) => {
@@ -158,8 +189,9 @@ export default function App() {
     if (user) {
       syncCurrentUser();
       fetchData();
+      checkSubscription();
     }
-  }, [fetchData, user, syncCurrentUser]);
+  }, [fetchData, user, syncCurrentUser, checkSubscription]);
 
   useEffect(() => {
     if (!user) return;
@@ -300,6 +332,18 @@ export default function App() {
     setIsDrawerOpen(true);
   };
 
+  const handleDeleteOrder = async (id: number) => {
+    if (!confirm(`Are you sure you want to delete Order #${id}? This will permanently remove all associated services and payment records.`)) return;
+    try {
+      await api.deleteOrder(id);
+      showToast(`Order #${id} deleted successfully.`);
+      fetchData();
+    } catch (error) {
+      console.error("Error deleting order:", error);
+      showToast("Failed to delete order. Please try again.");
+    }
+  };
+
   const handleUpdateOrder = async (updatedOrder: Order) => {
     try {
       // Sync client data before saving
@@ -393,6 +437,7 @@ export default function App() {
                   onEdit={handleEditOrder} 
                   onCreate={handleCreateOrder}
                   onDownload={handleDownloadPDF}
+                  onDelete={handleDeleteOrder}
                   onSuccess={(msg) => {
                     showToast(msg);
                     fetchData();
@@ -433,6 +478,8 @@ export default function App() {
         return <ReportsScreen />;
       case 'items':
         return <ItemsScreen />;
+      case 'admin_billing' as any:
+        return <AdminSubscriptionScreen user={user} />;
       default:
         return null;
     }
@@ -448,6 +495,7 @@ export default function App() {
       case 'reports': return 'Executive Summary';
       case 'items': return 'Items & Services';
       case 'shop_emerald': return 'Shop Emerald Plaza';
+      case 'admin_billing' as any: return 'Payment Verification (Admin Only)';
       default: return 'Dashboard';
     }
   };
@@ -464,9 +512,66 @@ export default function App() {
     return <LoginScreen onLoginSuccess={() => setLoading(false)} />;
   }
 
+  // Trap: If subscription is invalid and NOT the admin, show block screen
+  if (!checkingSub && !isSubActive && !isAdmin && user) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans">
+        <div className="w-full max-w-md bg-white rounded-[40px] shadow-2xl p-10 text-center space-y-8 border border-red-100 relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-full h-2 bg-red-500" />
+          <div className="flex justify-center">
+            <div className="w-24 h-24 bg-red-50 rounded-full flex items-center justify-center animate-pulse">
+              <CreditCard className="w-12 h-12 text-red-500" />
+            </div>
+          </div>
+          <div className="space-y-4">
+            <h2 className="text-3xl font-black text-gray-900 tracking-tight">Annual Subscription Overdue</h2>
+            <p className="text-gray-500 leading-relaxed">
+              Your access to ADW management tools has been suspended. Please settle your annual dues to reactivate your account.
+            </p>
+          </div>
+
+          {subData && (
+            <div className="bg-slate-50 rounded-2xl p-4 text-left border border-slate-100">
+              <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2">Subscription History</p>
+              <div className="flex justify-between items-center text-xs font-bold text-slate-600">
+                <span>Last Active Until:</span>
+                <span className="text-red-500">
+                  {subData.due_date ? format(new Date(subData.due_date), 'dd MMM yyyy') : 'N/A'}
+                </span>
+              </div>
+              <div className="h-px bg-slate-200 my-2" />
+              <p className="text-[10px] text-slate-400 italic">Please contact your administrator to renew access.</p>
+            </div>
+          )}
+
+          <div className="space-y-3">
+            <a
+              href="mailto:tushar.handysolver@gmail.com"
+              className="flex items-center justify-center gap-2 w-full py-4 bg-brand-orange text-white rounded-2xl font-bold hover:bg-brand-orange-hover transition-all shadow-lg shadow-brand-orange/20"
+            >
+              <MessageSquare className="w-5 h-5" /> Contact Support
+            </a>
+            <button
+              onClick={handleLogout}
+              className="flex items-center justify-center gap-2 w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold hover:bg-slate-200 transition-all"
+            >
+              <LogOut className="w-5 h-5" /> Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-screen bg-gray-50/50 overflow-hidden font-sans text-gray-900 selection:bg-brand-orange-light selection:text-brand-orange-hover" style={{ scrollbarGutter: 'stable' }}>
-      <Sidebar currentScreen={currentScreen} setCurrentScreen={setCurrentScreen} onLogout={handleLogout} className="flex-none h-full" />
+      <Sidebar 
+        currentScreen={currentScreen} 
+        setCurrentScreen={setCurrentScreen} 
+        onLogout={handleLogout} 
+        isAdmin={isAdmin}
+        className="flex-none h-full" 
+      />
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
         <Header title={getPageTitle()} user={user} />
         <main className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-8 pb-28 md:pb-8">

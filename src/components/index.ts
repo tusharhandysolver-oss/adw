@@ -267,6 +267,100 @@ async function createExpressApp() {
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
+  // --- Subscription / Payment Verification Routes ---
+  apiRouter.get('/subscription/status', async (req, res) => {
+    try {
+      const { data: sub, error } = await supabase.from('mii_subscription').select('*').eq('id', 1).single();
+      if (error && error.code !== 'PGRST116') throw error;
+      
+      if (!sub) return res.json({ is_active: false, due_date: null, is_actually_active: false });
+
+      const now = new Date();
+      const dueDate = sub.due_date ? new Date(sub.due_date) : null;
+      const isExpired = dueDate ? now > dueDate : false;
+
+      // Automatic Toggle Off logic: If active but date passed
+      if (sub.is_active && isExpired) {
+        await supabase.from('mii_subscription').update({ 
+          is_active: false, 
+          updated_at: now.toISOString() 
+        }).eq('id', 1);
+        
+        // Create Automatic Log
+        await supabase.from('mii_subscription_logs').insert([{
+          status_before: true,
+          status_after: false,
+          change_type: 'Automatic',
+          performed_by: 'System',
+          notes: 'Subscription automatically expired based on due date.'
+        }]);
+        
+        sub.is_active = false;
+      }
+      
+      res.json({ ...sub, is_actually_active: sub.is_active && !isExpired });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  apiRouter.get('/subscription/logs', async (req, res) => {
+    try {
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = 10; // Har page par 10 records
+      const offset = (page - 1) * limit;
+      const { data, error, count } = await supabase
+        .from('mii_subscription_logs')
+        .select('*', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1);
+      if (error) throw error;
+      res.json({ data: data || [], total: count, page, pages: Math.ceil((count || 0) / limit) });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  apiRouter.post('/subscription/toggle', async (req, res) => {
+    try {
+      const statusAfter = req.body.is_active === true;
+      const performedBy = String(req.body.performed_by || 'Admin');
+      
+      // Get previous state for logging
+      const { data: prev } = await supabase.from('mii_subscription').select('is_active').eq('id', 1).single();
+      const statusBefore = prev ? !!prev.is_active : false;
+      
+      const now = new Date();
+      const dueDate = new Date();
+      dueDate.setFullYear(now.getFullYear() + 1);
+
+      const payload = {
+        is_active: statusAfter,
+        payment_date: statusAfter ? now.toISOString() : null,
+        due_date: statusAfter ? dueDate.toISOString() : null,
+        updated_at: now.toISOString()
+      };
+
+      // Upsert the single subscription record (id: 1)
+      const { data, error } = await supabase
+        .from('mii_subscription')
+        .upsert({ id: 1, ...payload })
+        .select();
+      if (error) return res.status(500).json({ error: error.message, details: error.details });
+
+      // Create Manual Log
+      const { error: logError } = await supabase.from('mii_subscription_logs').insert([{
+        status_before: statusBefore,
+        status_after: statusAfter,
+        change_type: 'Manual',
+        performed_by: performedBy,
+        notes: statusAfter ? 'Admin manually activated/renewed the subscription.' : 'Admin manually deactivated the access.'
+      }]);
+      if (logError) console.error("❌ Manual-log Error:", logError);
+
+      res.json(data && data.length > 0 ? data[0] : payload);
+    } catch (err: any) { 
+      console.error('Toggle Error:', err);
+      res.status(500).json({ error: err.message }); 
+    }
+  });
+
   apiRouter.post('/users/sync', async (req, res) => {
     try {
       const { username, full_name } = req.body;
@@ -334,6 +428,14 @@ async function createExpressApp() {
 }
 
 const appPromise = createExpressApp();
+
+// Start the server locally for development (Fixes the JSON SyntaxError)
+const PORT = 3001;
+appPromise.then(app => {
+  app.listen(PORT, () => {
+    console.log(`🚀 Backend Server running at http://localhost:${PORT}`);
+  });
+});
 
 export default async (req: any, res: any) => {
   const app = await appPromise;

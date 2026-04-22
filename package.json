@@ -4,7 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "client": "vite",
+    "server": "tsx src/components/index.ts",
+    "dev": "concurrently --kill-others \"npm run server\" \"npm run client\"",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
@@ -37,6 +39,7 @@
     "workbox-strategies": "^7.1.0"
   },
   "devDependencies": {
+    "concurrently": "^9.1.2",
     "@playwright/test": "^1.59.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

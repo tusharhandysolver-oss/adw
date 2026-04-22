@@ -179,6 +179,70 @@ export default async (req: any, res: any) => {
       return res.status(200).json({ id: (data as any[])?.[0]?.id });
     }
 
+    // --- SUBSCRIPTION / PAYMENT VERIFICATION ---
+    if (path === '/subscription/status' && req.method === 'GET') {
+      const { data: sub } = await supabase.from('mii_subscription').select('*').eq('id', 1).single();
+      if (sub) {
+        const now = new Date();
+        const dueDate = sub.due_date ? new Date(sub.due_date) : null;
+        if (sub.is_active && dueDate && now > dueDate) {
+          await supabase.from('mii_subscription').update({ is_active: false, updated_at: now.toISOString() }).eq('id', 1);
+          await supabase.from('mii_subscription_logs').insert([{
+            status_before: true, status_after: false, change_type: 'Automatic', performed_by: 'System', notes: 'Expired'
+          }]);
+          sub.is_active = false;
+        }
+        return res.status(200).json({ ...sub, is_actually_active: sub.is_active });
+      }
+      return res.status(200).json({ is_active: false, due_date: null });
+    }
+
+    if (path === '/subscription/logs' && req.method === 'GET') {
+      const page = parseInt(query.page as string) || 1;
+      const limit = 10;
+      const offset = (page - 1) * limit;
+      const { data, error, count } = await supabase
+        .from('mii_subscription_logs')
+        .select('*', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1);
+      if (error) throw error;
+      return res.status(200).json({ data: data || [], total: count, page, pages: Math.ceil((count || 0) / limit) });
+    }
+
+    if (path === '/subscription/toggle' && req.method === 'POST') {
+      const statusAfter = body.is_active === true;
+      const performedBy = String(body.performed_by || 'Admin');
+      
+      const { data: prev } = await supabase.from('mii_subscription').select('is_active').eq('id', 1).single();
+      const statusBefore = prev ? !!prev.is_active : false;
+      
+      const now = new Date();
+      const dueDate = new Date();
+      dueDate.setFullYear(now.getFullYear() + 1);
+      
+      const payload = {
+        is_active: statusAfter,
+        payment_date: statusAfter ? now.toISOString() : null,
+        due_date: statusAfter ? dueDate.toISOString() : null,
+        updated_at: now.toISOString()
+      };
+      
+      const { error: upsertErr } = await supabase.from('mii_subscription').upsert({ id: 1, ...payload });
+      if (upsertErr) console.error("❌ Upsert Error:", upsertErr);
+
+      const { error: logErr } = await supabase.from('mii_subscription_logs').insert([{
+        status_before: statusBefore, 
+        status_after: statusAfter,
+        change_type: 'Manual', 
+        performed_by: performedBy,
+        notes: statusAfter ? 'Manual Activation' : 'Manual Deactivation'
+      }]);
+      if (logErr) console.error("❌ Log Insertion Error:", logErr);
+
+      return res.status(200).json(payload);
+    }
+
     // --- USERS ---
     if (path === '/users/sync' && req.method === 'POST') {
       const { username, full_name } = body;

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Order, Client, OrderStatus } from '../types';
-import { FileText, Edit3, Inbox, Calendar, User, Plus } from 'lucide-react';
+import { FileText, Edit3, Inbox, Calendar, User, Plus, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { QuickAddClientModal } from './QuickAddClientModal';
 import { api } from '../services/api';
@@ -13,6 +13,7 @@ interface OrderTableProps {
   onEdit: (order: Order) => void;
   onCreate: () => void;
   onDownload: (order: Order) => void;
+  onDelete?: (id: number) => void;
   onSuccess: (message: string) => void;
   onRefreshClients?: () => void;
   shop_no: number;
@@ -22,7 +23,7 @@ const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
 };
 
-export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDownload, onSuccess, onRefreshClients, shop_no }: OrderTableProps) {
+export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDownload, onDelete, onSuccess, onRefreshClients, shop_no }: OrderTableProps) {
   const [isQuickAddClientOpen, setIsQuickAddClientOpen] = useState(false);
 
   return (
@@ -69,6 +70,9 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
               <div className="flex justify-end gap-2 pt-1">
                 <button onClick={() => onDownload(order)} className="p-2.5 bg-gray-100 text-gray-600 rounded-xl active:bg-brand-orange/10 active:text-brand-orange"><FileText size={18} /></button>
                 <button onClick={() => onEdit(order)} className="p-2.5 bg-brand-orange text-white rounded-xl active:scale-95"><Edit3 size={18} /></button>
+                {onDelete && (
+                  <button onClick={() => onDelete(order.id)} className="p-2.5 bg-red-50 text-red-500 rounded-xl active:scale-95"><Trash2 size={18} /></button>
+                )}
               </div>
             </div>
           ))
@@ -185,7 +189,7 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
                         Generate
                       </div>
                     </button>
-                    <button 
+                    <button
                       onClick={() => onEdit(order)}
                       aria-label={`Edit order ${order.id}`}
                       className="p-2 text-gray-400 hover:text-brand-orange hover:bg-brand-orange/10 rounded-lg transition-colors relative group/btn"
@@ -195,6 +199,18 @@ export function OrderTable({ orders, clients, statuses, onEdit, onCreate, onDown
                         Update
                       </div>
                     </button>
+                    {onDelete && (
+                      <button
+                        onClick={() => onDelete(order.id)}
+                        aria-label={`Delete order ${order.id}`}
+                        className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors relative group/btn"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-white text-xs rounded opacity-0 invisible group-hover/btn:opacity-100 group-hover/btn:visible transition-all whitespace-nowrap z-10">
+                          Delete
+                        </div>
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

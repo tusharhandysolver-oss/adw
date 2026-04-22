@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, LayoutList, ShoppingCart, Receipt, Users, Package, PieChart, LogOut, ChevronRight, ChevronLeft } from 'lucide-react';
+import { LayoutDashboard, LayoutList, ShoppingCart, Receipt, Users, Package, PieChart, LogOut, ChevronRight, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-export type Screen = 'dashboard' | 'orders' | 'payments' | 'clients' | 'items' | 'reports' | 'shop_emerald' | 'all_orders';
+export type Screen = 'dashboard' | 'orders' | 'payments' | 'clients' | 'items' | 'reports' | 'shop_emerald' | 'all_orders' | 'admin_billing';
 
 interface SidebarProps {
   currentScreen: Screen;
   setCurrentScreen: (screen: Screen) => void;
   onLogout?: () => void;
+  isAdmin?: boolean;
+  className?: string;
 }
 
-export function Sidebar({ currentScreen, setCurrentScreen, onLogout }: SidebarProps) {
+export function Sidebar({ currentScreen, setCurrentScreen, onLogout, isAdmin, className }: SidebarProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const navItems: { id: Screen; label: string; icon: React.ElementType }[] = [
@@ -22,6 +24,7 @@ export function Sidebar({ currentScreen, setCurrentScreen, onLogout }: SidebarPr
     { id: 'items', label: 'Items', icon: Package },
     // { id: 'reports', label: 'Reports', icon: PieChart },
     { id: 'shop_emerald', label: 'Shop Emerald', icon: ShoppingCart },
+    ...(isAdmin ? [{ id: 'admin_billing' as Screen, label: 'Admin Subscription', icon: ShieldCheck }] : [])
   ];
 
   return (
@@ -29,7 +32,8 @@ export function Sidebar({ currentScreen, setCurrentScreen, onLogout }: SidebarPr
       <aside 
         className={cn(
           "hidden md:flex bg-white border-r border-gray-100 flex-col transition-all duration-300 z-20 relative shadow-[4px_0_24px_rgba(0,0,0,0.02)] shrink-0",
-          isExpanded ? "w-64" : "w-20"
+          isExpanded ? "w-64" : "w-20",
+          className
         )}
       >
         <div className="h-20 flex items-center justify-between px-6 border-b border-gray-100 shrink-0">
