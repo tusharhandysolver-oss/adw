@@ -266,7 +266,7 @@ export const api = {
       const { error: updateError } = await supabase.from('mii_users').update({ full_name }).eq('username', username);
       if (updateError) console.error('❌ syncUser update error:', updateError);
     } else {
-      const { error: insertError } = await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]);
+      const { error: insertError } = await supabase.from('mii_users').insert([{ username, full_name: full_name || 'New User' }]);
       if (insertError) console.error('❌ syncUser insert error:', insertError);
     }
   },

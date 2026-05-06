@@ -165,10 +165,17 @@ export default function App() {
   const syncCurrentUser = useCallback(async () => {
     if (!user) return;
     const authUser = user as any;
+    
+    // Prioritize name from user_metadata (set during signup) or displayName (from social providers)
+    // DO NOT derive name from email split logic.
+    const fullName = authUser.user_metadata?.full_name || authUser.displayName;
+    
+    if (!fullName) return; // Don't sync if no manual name is available
+
     try {
       await api.syncUser({
         username: authUser.email || authUser.uid || 'anonymous',
-        full_name: authUser.displayName || authUser.email?.split('@')[0] || 'User'
+        full_name: fullName
       });
     } catch (error) {
       console.error('Error syncing user:', error);

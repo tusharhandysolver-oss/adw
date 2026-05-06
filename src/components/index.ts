@@ -370,7 +370,7 @@ async function createExpressApp() {
         await supabase.from('mii_users').update({ full_name }).eq('username', username);
         return res.json({ success: true, id: existing.id, message: 'User updated' });
       }
-      const { data, error } = await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]).select();
+      const { data, error } = await supabase.from('mii_users').insert([{ username, full_name: full_name || 'New User' }]).select();
       if (error) throw error;
       res.json({ success: true, id: (data as any[])?.[0]?.id ?? null });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
