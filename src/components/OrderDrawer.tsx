@@ -33,7 +33,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
   const [newOS, setNewOS] = useState({
     services_id: 0,
-    quantity: 1,
+    quantity: 0,
     rate: 0,
     quantity_unit: 0,
     description: '',
@@ -46,7 +46,7 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
   const [editingOSId, setEditingOSId] = useState<number | null>(null);
   const [editingOS, setEditingOS] = useState({
     services_id: 0,
-    quantity: 1,
+    quantity: 0,
     rate: 0,
     quantity_unit: 0,
     description: '',
@@ -601,13 +601,12 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
 
     if (Number(newOS.pricing_type) === 1) { // SERVICE BASED
       // Always recalculate amount based on Rate * Qty
-      finalRate = currentRate || masterRate;
+      finalRate = currentRate;
       finalAmount = Number((finalRate * qty).toFixed(2));
     } else if (Number(newOS.pricing_type) === 2) { // FLAT AMOUNT
       // Only pull master rate if current rate is 0, do not force amount calculation
-      if (currentRate === 0 && masterRate > 0) {
-        finalRate = masterRate;
-      }
+      // Removed masterRate fallback
+      finalRate = currentRate;
       // Amount is manual, keep as is
     }
 
@@ -917,7 +916,9 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                                 ...newOS,
                                                 services_id: s.id,
                                                 quantity_unit: s.unit || 0,
-                                                rate: s.rate || 0
+                                                quantity: 0,
+                                                rate: 0,
+                                                amount: 0
                                               });
                                               setServiceFilter(s.name);
                                               setShowServiceDropdown(false);
@@ -925,7 +926,6 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
                                               api.getServiceLastRate(s.id).then(lastRate => {
                                                 if (lastRate !== null && lastRate > 0) {
                                                   setRateSuggestion(lastRate);
-                                                  setNewOS(prev => ({ ...prev, rate: lastRate }));
                                                 }
                                               });
                                             }}
