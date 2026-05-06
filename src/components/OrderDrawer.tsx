@@ -604,16 +604,39 @@ export function OrderDrawer({ order, mode, shop_no, onClose, onUpdate, onUpdateO
       finalRate = currentRate;
       finalAmount = Number((finalRate * qty).toFixed(2));
     } else if (Number(newOS.pricing_type) === 2) { // FLAT AMOUNT
-      // Only pull master rate if current rate is 0, do not force amount calculation
-      // Removed masterRate fallback
-      finalRate = currentRate;
-      // Amount is manual, keep as is
+      // If rate is missing/0 and amount/qty are there, compute rate
+      if (currentRate === 0 && currentAmount !== 0 && qty !== 0) {
+        finalRate = Number((currentAmount / qty).toFixed(2));
+      }
     }
 
     if (finalRate !== newOS.rate || finalAmount !== newOS.amount) {
       setNewOS(prev => ({ ...prev, rate: finalRate, amount: finalAmount }));
     }
-  }, [newOS.services_id, newOS.pricing_type, newOS.quantity, newOS.rate, services]);
+  }, [newOS.services_id, newOS.pricing_type, newOS.quantity, newOS.rate, newOS.amount, services]);
+
+  // Pricing logic for Editing mode
+  useEffect(() => {
+    if (!editingOSId) return;
+    const currentRate = Number(editingOS.rate) || 0;
+    const currentAmount = Number(editingOS.amount) || 0;
+    const qty = Number(editingOS.quantity) || 0;
+
+    let finalRate = currentRate;
+    let finalAmount = currentAmount;
+
+    if (Number(editingOS.pricing_type) === 1) {
+      finalAmount = Number((finalRate * qty).toFixed(2));
+    } else if (Number(editingOS.pricing_type) === 2) {
+      if (currentRate === 0 && currentAmount !== 0 && qty !== 0) {
+        finalRate = Number((currentAmount / qty).toFixed(2));
+      }
+    }
+
+    if (finalRate !== editingOS.rate || finalAmount !== editingOS.amount) {
+      setEditingOS(prev => ({ ...prev, rate: finalRate, amount: finalAmount }));
+    }
+  }, [editingOSId, editingOS.pricing_type, editingOS.quantity, editingOS.rate, editingOS.amount]);
 
   return (
     <>

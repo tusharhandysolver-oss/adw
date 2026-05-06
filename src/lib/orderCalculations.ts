@@ -40,7 +40,7 @@ export function computeServiceValues(
       amount = roundCurrency(rate * qty);
     }
   } else {
-    if ((rate === undefined || rate === null) && amount !== undefined && qty !== 0) {
+    if ((rate === undefined || rate === null || rate === 0) && amount !== undefined && qty !== 0) {
       rate = roundCurrency(amount / qty);
     }
     if ((amount === undefined || amount === null) && rate !== undefined && !Number.isNaN(rate)) {
