@@ -10,6 +10,7 @@ interface LoginProps {
 export function LoginScreen({ onLoginSuccess }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [error, setError] = useState('');
   const [isConfirmationSent, setIsConfirmationSent] = useState(false);
@@ -34,19 +35,29 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
     e.preventDefault();
     setError('');
     setLoading(true);
+    
+    if (isSignUp && !fullName.trim()) {
+      setError('Please enter your full name.');
+      setLoading(false);
+      return;
+    }
 
     try {
       let result;
       if (isSignUp) {
-        result = await auth.signUp({ email, password });
-        // If Supabase is configured to require email confirmation, session will be null
-        if (result.data?.user && !result.data?.session) {
+        result = await auth.signUp({ email, password, options: { data: { full_name: fullName.trim() } } });
+        if (result.data?.user && !result.data?.session && result.data?.user?.identities?.length === 0) {
           setIsConfirmationSent(true);
           setLoading(false);
           return;
         }
       } else {
         result = await auth.signInWithPassword({ email, password });
+      }
+
+      // If Supabase is configured to require email confirmation, session will be null
+      if (isSignUp && result.data?.user && !result.data?.session) {
+        setIsConfirmationSent(true);
       }
       
       if (result.error) throw result.error;
@@ -120,6 +131,23 @@ export function LoginScreen({ onLoginSuccess }: LoginProps) {
                     />
                   </div>
                 </div>
+
+                {isSignUp && (
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Full Name</label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" /> {/* Reusing Mail icon for simplicity */}
+                      <input
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Your Full Name"
+                        className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-orange/20 focus:border-brand-orange transition-all"
+                        required={isSignUp}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Password</label>

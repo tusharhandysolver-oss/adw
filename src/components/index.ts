@@ -368,7 +368,7 @@ async function createExpressApp() {
       const { data: existing } = await supabase.from('mii_users').select('*').eq('username', username).single();
       if (existing) {
         await supabase.from('mii_users').update({ full_name }).eq('username', username);
-        return res.json({ success: true, id: existing.id });
+        return res.json({ success: true, id: existing.id, message: 'User updated' });
       }
       const { data, error } = await supabase.from('mii_users').insert([{ username, full_name: full_name || username }]).select();
       if (error) throw error;
