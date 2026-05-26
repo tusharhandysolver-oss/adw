@@ -127,13 +127,37 @@ export const api = {
   },
 
   // Orders
-  async getOrders(shop_no?: number, page = 1): Promise<any> {
+  async getOrders(shop_no?: number, page = 1, search = '', statusFilter: number[] = []): Promise<any> {
     const offset = (page - 1) * PAGE_LIMIT;
+
     let q = supabase.from('mii_orders')
-      .select('*, client_data:mii_clients!client(id,full_name,organisation,phone,email), status_data:mii_order_status!overall_order_status(id,name,color)', { count: 'exact' })
-      .order('id', { ascending: false })
-      .range(offset, offset + PAGE_LIMIT - 1);
+      .select(`*, client_data:mii_clients!client(id,full_name,organisation,phone,email), status_data:mii_order_status!overall_order_status(id,name,color)`, { count: 'exact' });
+
     if (shop_no) q = q.eq('shop_no', shop_no);
+    if (search) {
+      // Phase 1: find matching client IDs from mii_clients table
+      const { data: matchingClients } = await supabase
+        .from('mii_clients')
+        .select('id')
+        .or(`full_name.ilike.%${search}%,organisation.ilike.%${search}%,phone.ilike.%${search}%`);
+
+      const clientIds = (matchingClients || []).map((c: any) => c.id);
+
+      // Phase 2: OR across main table denormalized columns + matched client FK
+      const orParts: string[] = [
+        `client_full_name.ilike.%${search}%`,
+        `client_phone.ilike.%${search}%`,
+      ];
+      const searchNum = parseInt(search);
+      if (!isNaN(searchNum) && searchNum > 0) orParts.unshift(`id.eq.${searchNum}`);
+      if (clientIds.length > 0) orParts.push(`client.in.(${clientIds.join(',')})`);
+
+      q = q.or(orParts.join(','));
+    }
+    if (statusFilter.length > 0) {
+      q = q.in('overall_order_status', statusFilter);
+    }
+    q = q.order('id', { ascending: false }).range(offset, offset + PAGE_LIMIT - 1);
     const { data, error, count } = await q;
     if (error) throw error;
     return { data: data || [], total: count, page, pages: Math.ceil((count || 0) / PAGE_LIMIT) };
@@ -160,7 +184,7 @@ export const api = {
     if (params.get('status_id')) q = q.eq('overall_order_status', params.get('status_id')!);
     if (params.get('search')) {
       const s = params.get('search')!;
-      q = q.or(`id.eq.${parseInt(s) || 0},client_full_name.ilike.%${s}%,client_phone.ilike.%${s}%`);
+      q = q.or(`id.eq.${parseInt(s) || 0},client_full_name.ilike.%${s}%,client_phone.ilike.%${s}%,client_data.full_name.ilike.%${s}%,client_data.organisation.ilike.%${s}%`);
     }
     const { data, error, count } = await q;
     if (error) throw error;
@@ -172,7 +196,6 @@ export const api = {
     const {
       id: _id, client_id, status_id, items,
       client, status, assigned_user,
-      client_full_name, client_phone,
       client_data, status_data,
       ...rest
     } = order as any;

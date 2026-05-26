@@ -123,9 +123,9 @@ async function createExpressApp() {
       const offset = (page - 1) * PAGE_LIMIT;
 
       const buildBaseQuery = () => {
-        let query = supabase.from('mii_orders').select('*');
+        let query = supabase.from('mii_orders').select('*, client_data:mii_clients!client!inner(full_name, organisation, phone)');
         if (shop_no) query = query.eq('shop_no', Number(shop_no));
-        if (search) query = query.or(`id.eq.${parseInt(search as string) || 0},client_full_name.ilike.%${search}%,client_phone.ilike.%${search}%`);
+        if (search) query = query.or(`id.eq.${parseInt(search as string) || 0},client_full_name.ilike.%${search}%,client_phone.ilike.%${search}%,client_organisation.ilike.%${search}%,client_data.full_name.ilike.%${search}%,client_data.organisation.ilike.%${search}%,client_data.phone.ilike.%${search}%`);
         if (statusFilter) query = query.in('overall_order_status', (statusFilter as string).split(',').map(Number));
         if (time && time !== 'All') {
           const start = new Date();

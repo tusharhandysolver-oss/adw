@@ -88,9 +88,9 @@ export default function App() {
     }
   }, []);
 
-  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1) => {
+  const fetchOrdersPage = useCallback(async (shop_no: number | undefined, page = 1, search = '', statusFilters: number[] = []) => {
     try {
-      const res = await api.getOrders(shop_no, page);
+      const res = await api.getOrders(shop_no, page, search, statusFilters);
       const pageOrders = res.data || res;
       setOrders(pageOrders);
       if (res.statusCounts) setStatusCounts(res.statusCounts);
@@ -162,6 +162,7 @@ export default function App() {
     }
   }, []);
 
+
   const syncCurrentUser = useCallback(async () => {
     if (!user) return;
     const authUser = user as any;
@@ -190,14 +191,27 @@ export default function App() {
     }
   }, [fetchData, user, syncCurrentUser, checkSubscription]);
 
+  // Fetch when screen/page changes (preserves current search)
   useEffect(() => {
     if (!user) return;
     if (currentScreen === 'orders') {
-      fetchOrdersPage(1, orderPage);
+      fetchOrdersPage(1, orderPage, searchQuery, statusFilter);
     } else if (currentScreen === 'shop_emerald') {
-      fetchOrdersPage(2, emeraldPage);
+      fetchOrdersPage(2, emeraldPage, searchQuery, statusFilter);
     }
   }, [currentScreen, user, fetchOrdersPage, orderPage, emeraldPage]);
+
+  // When search or status filter changes, always reset to page 1 and refetch
+  useEffect(() => {
+    if (!user) return;
+    setOrderPage(1);
+    setEmeraldPage(1);
+    if (currentScreen === 'orders') {
+      fetchOrdersPage(1, 1, searchQuery, statusFilter);
+    } else if (currentScreen === 'shop_emerald') {
+      fetchOrdersPage(2, 1, searchQuery, statusFilter);
+    }
+  }, [searchQuery, statusFilter]);
 
   const computedStatusCounts = useMemo(() => {
     return statuses.map(status => ({
@@ -246,15 +260,9 @@ export default function App() {
 
   const filteredOrders = useMemo(() => {
     return enrichedOrders.filter((order) => {
-      const client = order.client;
-      const matchesSearch =
-        order.id.toString().toLowerCase().includes(searchQuery.toLowerCase()) ||
-        client?.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        client?.organisation?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        client?.phone?.includes(searchQuery);
-      
-      const currentStatusId = order.overall_order_status || order.status_id;
-      const matchesStatus = statusFilter.length === 0 || (currentStatusId && statusFilter.includes(Number(currentStatusId)));
+      // Search and Status are now handled by the server (api.getOrders).
+      // We remove the local matchesSearch and matchesStatus check so we don't 
+      // accidentally filter out records returned by the server.
 
       let matchesShop = true;
       if (currentScreen === 'orders') {
@@ -313,7 +321,7 @@ export default function App() {
 
       const matchesTeamMember = teamMemberFilter === 0 || Number((order as any).assigned_to) === teamMemberFilter;
 
-      return matchesSearch && matchesStatus && matchesTime && matchesDateRange && matchesShop && matchesKPI && matchesTeamMember;
+      return matchesTime && matchesDateRange && matchesShop && matchesKPI && matchesTeamMember;
     });
   }, [enrichedOrders, searchQuery, statusFilter, timeFilter, dateRange, currentScreen, kpiFilter, teamMemberFilter]);
 
@@ -448,7 +456,7 @@ export default function App() {
                     totalPages={shop_no === 2 ? emeraldPages : orderPages}
                     totalRecords={shop_no === 2 ? emeraldTotal : orderTotal}
                     recordsPerPage={15}
-                    onPageChange={(page) => fetchOrdersPage(shop_no, page)}
+                    onPageChange={(page) => fetchOrdersPage(shop_no, page, searchQuery, statusFilter)}
                   />
                 </div>
               </div>
