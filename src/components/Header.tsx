@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Search } from 'lucide-react';
 import { format } from 'date-fns';
+import { FestiveSurface, FestiveBadge, FestiveGarland } from '@handysolver/festive';
 
 interface HeaderProps {
   title?: string;
@@ -10,7 +11,8 @@ interface HeaderProps {
 export function Header({ title = "Orders", user }: HeaderProps) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   return (
-    <header className="h-20 bg-white border-b border-gray-100 flex items-center justify-between px-8 shrink-0 sticky top-0 z-10 shadow-[0_4px_24px_rgba(0,0,0,0.02)]">
+    <header className="h-20 bg-white border-b border-gray-100 flex items-center justify-between px-8 shrink-0 sticky top-0 z-10 shadow-[0_4px_24px_rgba(0,0,0,0.02)]" style={{ isolation: 'isolate' }}>
+      <FestiveSurface />
       <div className="flex items-center gap-6">
         <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{title}</h1>
       </div>
@@ -41,6 +43,8 @@ export function Header({ title = "Orders", user }: HeaderProps) {
           )}
         </div>
       </div>
+      <FestiveBadge />
+      <FestiveGarland />
     </header>
   );
 }
