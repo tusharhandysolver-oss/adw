@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { format } from 'date-fns';
 import { FestiveSurface, FestiveBadge, FestiveGarland } from '@handysolver/festive';
+import { NewYearDecor, useNewYear, useNewYearTilt } from './NewYearNavbar';
 
 interface HeaderProps {
   title?: string;
@@ -10,14 +11,19 @@ interface HeaderProps {
 
 export function Header({ title = "Orders", user }: HeaderProps) {
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const newYear = useNewYear();
+  const headerRef = useRef<HTMLElement>(null);
+  useNewYearTilt(headerRef, Boolean(newYear));
   return (
-    <header className="h-20 bg-white border-b border-gray-100 flex items-center justify-between px-8 shrink-0 sticky top-0 z-10 shadow-[0_4px_24px_rgba(0,0,0,0.02)]" style={{ isolation: 'isolate' }}>
+    <div className={newYear ? 'ny-wrap' : 'contents'}>
+    <header ref={headerRef} className={`${newYear ? 'ny-header ' : ''}h-20 bg-white border-b border-gray-100 flex items-center justify-between px-8 shrink-0 sticky top-0 z-10 shadow-[0_4px_24px_rgba(0,0,0,0.02)]`} style={{ isolation: 'isolate' }}>
       <FestiveSurface />
-      <div className="flex items-center gap-6">
+      {newYear && <NewYearDecor year={newYear} />}
+      <div className="flex items-center gap-6 min-w-0">
         <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{title}</h1>
       </div>
       
-      <div className="flex items-center gap-6">
+      <div className="ny-right flex items-center gap-6">
       <div className="flex items-center gap-4">
           {user && (
             <div className="relative">
@@ -46,5 +52,6 @@ export function Header({ title = "Orders", user }: HeaderProps) {
       <FestiveBadge />
       <FestiveGarland />
     </header>
+    </div>
   );
 }

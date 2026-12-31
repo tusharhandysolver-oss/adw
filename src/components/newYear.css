@@ -1,0 +1,63 @@
+/* Ivory and gold New Year navbar. Unlayered, so it wins over Tailwind utilities. */
+.ny-wrap { container: ny-nav / inline-size; flex-shrink: 0; position: sticky; top: 0; z-index: 10; perspective: 1200px; }
+
+header.ny-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 16px;
+  background: linear-gradient(100deg, #fffdf8, #fbf5e8 50%, #fffdf8);
+  border-bottom: 1px solid #eadfc4;
+  box-shadow: 0 4px 24px rgba(151, 114, 42, .14);
+  transform: rotateX(var(--ny-rx, 0deg)) rotateY(var(--ny-ry, 0deg));
+  transition: transform .25s ease-out;
+}
+header.ny-header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header.ny-header > .ny-right { justify-self: end; grid-column: 3; grid-row: 1; }
+
+.ny-decor { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.ny-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ny-line { position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px;
+  background: linear-gradient(90deg, transparent, #c29a45 22%, #e3c67c 50%, #c29a45 78%, transparent); }
+.ny-sweep { position: absolute; top: 0; bottom: 0; left: -30%; width: 30%; opacity: 0;
+  background: linear-gradient(100deg, transparent, rgba(227, 198, 124, .28), rgba(255, 255, 255, .8), rgba(227, 198, 124, .28), transparent);
+  animation: ny-sweep 7s ease-in-out infinite; }
+
+.ny-greeting { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 12px; white-space: nowrap; pointer-events: none;
+  transform: translate(var(--ny-px, 0px), var(--ny-py, 0px)); transition: transform .25s ease-out; }
+.ny-words { display: flex; align-items: baseline; gap: 10px; font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 700; font-size: 21px; line-height: 1.15; }
+.ny-hello { font-style: italic; color: #1d1a2e; }
+.ny-year { color: #97722a; letter-spacing: .18em; display: inline-flex; perspective: 200px; font-variant-numeric: lining-nums; }
+.ny-digit { display: inline-block; backface-visibility: hidden; animation: ny-flip 6s ease-out infinite both; }
+.ny-rule { width: 56px; height: 1px; background: linear-gradient(90deg, transparent, #c29a45); }
+.ny-rule:last-child { transform: scaleX(-1); }
+
+.ny-gyro { position: relative; width: 30px; height: 30px; perspective: 120px; flex-shrink: 0; }
+.ny-rings { position: absolute; inset: 0; transform-style: preserve-3d; animation: ny-spin 12s linear infinite; }
+.ny-rings i { position: absolute; inset: 1px; border-radius: 50%; border: 1px solid #c29a45; }
+.ny-rings i:nth-child(2) { transform: rotateY(70deg); border-color: #e3c67c; }
+.ny-rings i:nth-child(3) { transform: rotateX(70deg); border-color: #97722a; }
+.ny-core { position: absolute; left: 12px; top: 12px; width: 6px; height: 6px; border-radius: 50%; background: #e3c67c;
+  box-shadow: 0 0 8px 3px rgba(227, 198, 124, .75); }
+
+@keyframes ny-spin { from { transform: rotateX(20deg) rotateY(0deg); } to { transform: rotateX(20deg) rotateY(360deg); } }
+@keyframes ny-flip { 0% { transform: rotateX(-90deg); opacity: 0; } 10%, 100% { transform: rotateX(0deg); opacity: 1; } }
+@keyframes ny-sweep { 0% { transform: translateX(0); opacity: 1; } 32% { transform: translateX(440%); opacity: 1; } 33%, 100% { transform: translateX(440%); opacity: 0; } }
+
+@container ny-nav (max-width: 899px) {
+  .ny-rule { display: none; }
+  .ny-greeting { gap: 8px; }
+  .ny-words { font-size: 19px; gap: 8px; }
+}
+/* Phone: greeting and year only, stacked so the title and avatar keep their room */
+@container ny-nav (max-width: 599px) {
+  header.ny-header { padding-left: 12px; padding-right: 12px; column-gap: 8px; }
+  header.ny-header h1 { font-size: 17px; }
+  .ny-gyro, .ny-canvas, .ny-sweep { display: none; }
+  .ny-words { flex-direction: column; align-items: center; gap: 0; font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  header.ny-header, .ny-greeting { transform: none; transition: none; }
+  .ny-rings, .ny-digit { animation: none; }
+  .ny-rings { transform: rotateX(20deg) rotateY(30deg); }
+  .ny-sweep, .ny-canvas { display: none; }
+}
